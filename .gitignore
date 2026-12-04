@@ -62,3 +62,4 @@ NOTES
 /docker/last-run-metrics.json
 /metrics/_capture/
 /.railway-import/
+/metrics/__pycache__/
