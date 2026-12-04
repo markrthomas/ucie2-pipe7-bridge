@@ -223,8 +223,8 @@ jobs:
         continue-on-error: true
         run: |
           make metrics \
-            METRICS_TIERS=lint,pyuvm,fcov,coverage,formal,trace-compare \
-            METRICS_ARGS="--env ci \
+            METRICS_FLOWS=lint,pyuvm,fcov,coverage,formal,trace-compare \
+            METRICS_ARGS="--trigger ci \
               --make-arg VERILATOR=$VERILATOR_PREFIX/bin/verilator \
               --make-arg VERILATOR_COVERAGE=$VERILATOR_PREFIX/bin/verilator_coverage"
           make dashboard

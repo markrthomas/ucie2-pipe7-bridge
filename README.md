@@ -94,7 +94,7 @@ Block-by-block internals of both the design and the TBs are in
 | `formal/` | SymbiYosys BMC wrappers + `.sby` jobs (`make formal`, see below) |
 | `tools/formal_run.sh`, `tools/formal_prep.py` | `make formal` driver + yosys-frontend source shim |
 | `metrics/` | committed metrics store (`schema.sql` @ `user_version = 2`, `metrics.db`) + generated `dashboard.html` |
-| `tools/metrics_collect.py`, `tools/metrics_dashboard.py` | `make metrics` row collector, `make dashboard` HTML generator |
+| `metrics/` (dv-swarm-kit) | `make metrics` collector + `make dashboard` generator; repo specifics in `metrics/metrics.json`, `metrics/collect_local.py` |
 | `docs/` | spec cross-check, verification plan |
 | `.devcontainer/`, `Dockerfile*`, `.railway/` | Codespaces, containers, Railway |
 
@@ -509,130 +509,34 @@ tools `make formal` prints a `[FORMAL] SKIP:` line and exits 0.
 
 ## Metrics + dashboard (post-gate)
 
-```bash
-make metrics      # run the tiers this host can, append ONE row to metrics/metrics.db
-make dashboard    # regenerate metrics/dashboard.html from that DB
-```
+**Additive and outside the gate.** Since 2026-12-03 this repo uses the shared
+[dv-swarm-kit](https://github.com/markrthomas/dv-swarm-kit) collector + dashboard (the same look as every other
+RTL/DV repo); what is specific to this repo is declarative in `metrics/metrics.json` plus a small
+`metrics/collect_local.py`. Full reference: `metrics/README.md`.
 
-```
-[METRICS] lint=pass  pyuvm=pass  fcov=pass  uvm=not-run  trace-compare=not-run  coverage=pass  formal=pass
-[METRICS] signals: cov-branch=75.6%  formal-depth<=24 (3 job(s))  roundtrip-cycles=200  peak-rss=253MiB  wall=54.9s
-[METRICS] regressions: 0
-[METRICS] row #4 appended to metrics/metrics.db (4 row(s), source=measured, sha=b647b69, 2026-09-03T05:41:07Z)
-[DASH] wrote metrics/dashboard.html (39398 bytes, 4 of 4 row(s), self-contained: inline CSS/JS/SVG, 0 external resource ref(s))
-[DASH] trends: branch swarm/phaseG-metrics-autocommit (1 run(s)), inline SVG; regressions: 0 (advisory)
-[DASH] ux: filter+sort over 4 row(s), 7 tier drill-down(s), commit links -> https://github.com/markrthomas/ucie2-pipe7-bridge
-```
+| command | what |
+|---|---|
+| `make metrics` | run + measure `METRICS_FLOWS` (default `lint,pyuvm,fcov,coverage,formal,trace-compare`) and parse their banners into `metrics/metrics.db` |
+| `make metrics METRICS_FLOWS=lint,pyuvm` | a subset |
+| `make metrics METRICS_ARGS="--trigger ci --once-per-sha"` | idempotent: a clean tree whose sha + trigger is already collected runs nothing (the push-to-main auto-commit workflow uses this) |
+| `make dashboard` | regenerate the self-contained `metrics/dashboard.html` |
 
-A small **committed** SQLite store (`metrics/schema.sql` → `metrics/metrics.db`,
-one row per `make metrics`) plus a **single self-contained** HTML dashboard — CSS,
-the filter/sort script and the trend sparklines are all inlined (the sparklines
-hand-written `<svg>`), with **no CDN, no external fetch, no `<script src>`, no
-`<link>`, no `@import`, no `url(...)`**. Open `metrics/dashboard.html` by
-double-clicking it; it renders fully offline. The generator re-checks that on
-every run and prints the count (`0 external resource ref(s)`). Everything uses
-**stdlib Python** (`sqlite3` module — the `sqlite3` CLI is not required).
+The rules carried over unchanged:
+- A tier is **PASS** only on its own pass banner (`[lint] RTL OK`, a cocotb `TESTS=.. PASS=.. FAIL=0` summary,
+  `[COV] line=`, `[FORMAL] <job>: BMC depth N PASSED`, `trace_compare: OK`); a tier that cannot run here (tool
+  absent, `[FORMAL] SKIP:`, missing trace pair) is **NOT_RUN, never FAIL**, and no number is invented for it.
+- `uvm` is never rebuilt by `make metrics`: its verdict is read from the gate's own `dv/uvm/vlt/obj/run.log`.
+- Signals: fcov bins / %, RTL line + branch %, per-job formal BMC depth, round-trip simulated cycles (read-only from
+  `dv/pyuvm/build/bridge.trace`, only when `pyuvm` ran and passed here), trace-compare cycles; plus the kit's
+  design (yosys generic synth, lint), compute (wall, core-s, peak RSS per tier) and AI-usage sections.
+- **Regression flags are advisory**: printed, stored and badged; they never change an exit status.
+- Every value is `measured`, `estimated` (modeled) or `not_attributable` (no data: the reason is recorded).
 
-Each row records the ISO-8601 UTC timestamp, git short-sha, branch, dirty flag,
-env, and per tier (`lint`, `pyuvm`, `fcov`, `uvm`, `trace-compare`, `coverage`,
-`formal`) its status, duration and headline number (`[FCOV] bins=H/T`,
-`[COV] line=NN.N%`, `[FORMAL] N/N jobs`, trace cycles).
-
-### Schema v2 — extra signals, trends, regression flags
-
-`metrics/schema.sql` is at **`user_version = 2`**. `make metrics` migrates an
-older store **in place on first run** (`ALTER TABLE runs ADD COLUMN` per missing
-column, then the `CREATE ... IF NOT EXISTS` script) and prints e.g.
-`[METRICS] schema migrated v1 -> v2: +10 column(s), 1 existing row(s) preserved`.
-**Every existing row survives**; the new columns come up `NULL` / `'none'` —
-i.e. "that row never measured this", which is the honest answer.
-
-v2 adds four signals, each with **its own `*_source`** so a number is never
-implied by its tier's roll-up:
-
-| signal | column(s) | where it comes from |
-|--------|-----------|---------------------|
-| coverage **branch %** | `coverage_branch_pct` + `coverage_branch_source` | the new `[COV] branch=NN.N%` banner. Reported **alongside**, never folded into, the gated `[COV] line=` number |
-| per-job **formal BMC depth** | `formal_depth_max` + `formal_depth_source`, and the `formal_jobs` side table (`run_id, job, depth, status`) | the existing `[FORMAL] <job>: BMC depth N PASSED` lines. Only measured runs get side-table rows — a depth is never attributed to a job that did not run |
-| round-trip **sim cycle count** | `roundtrip_cycles` + `roundtrip_cycles_source` | counted read-only from the per-cycle trace the `pyuvm` tier just wrote. Distinct from `trace_cycles`, which is what `trace-compare` diffed across **both** TBs |
-| collect **peak RAM** | `collect_peak_rss_mb` + `collect_source` | `resource.getrusage` `ru_maxrss`, max(self, heaviest child). Wall time stays the pre-existing `total_secs` |
-
-**Trends.** The dashboard's chart row plots the history of the **latest row's
-branch only** (a feature branch is never silently compared against `main`), and
-plots **measured points only** — a carried-forward value leaves a gap rather than
-faking a data point. Ten sparklines: line/branch/functional coverage, formal BMC
-depth, round-trip cycles, `lint`/`pyuvm`/`fcov` runtimes, collect wall time and
-peak RSS. All drawn by `tools/metrics_dashboard.py` as inline `<svg>` polylines —
-still no chart library and no CDN.
-
-**Regression flags — advisory, never a gate.** Each measured signal is compared
-with the most recent prior row on the same branch that measured *that same
-signal*. A flag is raised when a tier goes **pass→fail**, when
-coverage/BMC-depth/cycle-count **drops**, or when a tier runtime **both at least
-doubled and grew ≥ 5 s** (so a 0.09 s → 0.20 s `lint` blip is never reported).
-The count is printed as `[METRICS] regressions: N`, stored on the row
-(`regressions`, `regression_notes`) and badged in the dashboard. It **never**
-changes the exit status of `make metrics`/`make dashboard`, and no gate reads it.
-Rows written before v2 show `—` / "regressions n/a" rather than a fabricated `0`.
-
-**Measured vs estimated is never blurred.** Every tier carries its own `*_source`:
-
-| `*_source` | meaning |
-|-----------|---------|
-| `measured` | the tier ran for this row (or its banner was read from the log the gate just wrote, e.g. `dv/uvm/vlt/obj/run.log`) — the numbers are its own output |
-| `estimated` | carried forward from an older measured row by `make metrics METRICS_ARGS=--carry-forward` (**off by default**) — flagged in the DB, starred in the banner and badged in the dashboard, and never presented as a measurement of this commit |
-| `none` | the tier did not run; status is `not-run` |
-
-A tier that cannot run on a host (tool absent, or the `--binary` UVM flow that
-needs the from-source Verilator) is recorded **`not-run`, never `fail`**, and no
-number is invented for it. Tune what runs with
-`make metrics METRICS_TIERS=lint,pyuvm` (default:
-`lint,pyuvm,fcov,coverage,formal,trace-compare`; `uvm` is never rebuilt — its
-result is read from the gate's own `run.log` when present, and `trace-compare` is
-recorded `not-run` unless both TB traces are on disk). Per-tier logs are tee'd to
-`build/metrics/<tier>.log` (git-ignored).
-
-### Dashboard UX
-
-The history table is **filterable and sortable**: free-text filter plus `branch` /
-`env` selects and a *measured rows only* checkbox, and click any column heading to
-sort (click again to reverse). Below it, one **drill-down panel per tier** shows
-that tier's own history — status, `*_source`, duration and its own signals
-(round-trip cycles, bins + `fcov %`, identical cycles, line % + branch %, and
-formal's jobs + BMC depth + **per-job** depths). Every `git_sha` links to its
-commit page, resolved once at generation time from `git remote get-url origin`
-(`--repo-url` overrides it, `--repo-url ''` disables the links) — these are plain
-`<a href>` navigation links, never something the page loads. Filtering and sorting
-come from one small inlined `<script>`; with JavaScript off the full table and all
-the drill-downs still render. A carried-forward value stays visibly distinct
-(`*`, an `est` badge, its own colour) and a never-measured one stays `—` — the UX
-never back-fills a number.
-
-### Idempotent append — `--once-per-sha`
-
-`make metrics METRICS_ARGS=--once-per-sha` runs nothing and appends nothing when
-this exact `(git_sha, env)` already has a row **that was written from a clean
-tree**; it prints `[METRICS] up to date: …` and exits 0. That is what makes the
-collector safe to drive from a push-triggered CI job that commits the result
-back — a workflow re-run is a free no-op instead of a duplicate row. A row
-collected with uncommitted changes never counts as that commit's measurement, so
-the check falls through and measures for real. Off by default: running
-`make metrics` twice locally still gives two honest rows.
-
-Both targets are **additive and outside the gate**: they are not run by
-`lint`/`pyuvm`/`fcov`/`uvm`/`trace-compare`/`coverage`/`formal`, they touch no
-RTL, no testbench, no trace emitter and no clock/reset/stimulus schedule — they
-only invoke the existing targets unmodified and parse their banners. Two CI
-pieces are written out for a maintainer with `workflows` token scope to apply:
-the **post-gate, `continue-on-error`** step for `uvm-verilator.yml` in
-`docs/phase_f_env_enhancements.md` (increment 4 — uploads `dashboard.html` as an
-artifact, commits nothing), and a **separate** `metrics-autocommit.yml` workflow
-in `docs/phase_g_env_enhancements.md` (increment 2) that runs on **push to `main`
-only**, uses `--once-per-sha`, and commits the appended row + regenerated
-dashboard back to `main` with `[skip ci]` under `contents: write`. It is its own
-workflow and its own `continue-on-error` job, with no `pull_request` trigger, so
-it can neither race a PR nor perturb the gate; the tiers it cannot run (`uvm`,
-`trace-compare`) stay `not-run`.
+**History.** The 48 runs of the pre-kit store (`tools/metrics_collect.py`, schema `user_version = 2`) were
+converted row by row into the kit schema (`metrics/legacy/convert_ucie2_v2.py`; the original store and its schema
+are kept in `metrics/legacy/`). A parity run of both collectors on the same checkout (lint, pyuvm, fcov) gave
+identical verdicts and the same 480 round-trip cycles. The old `--carry-forward` option (off by default) was not
+carried over: a tier that did not run stays NOT_RUN.
 
 ## Bound assertions (SVA)
 

@@ -1,0 +1,33 @@
+{
+  "title": "ucie2-pipe7-bridge",
+  "title_html": "UCIe 2.0 FDI &harr; PIPE 7.1 bridge",
+  "headline_coverage": "rtl_line_pct",
+  "rtl": {"dir": "rtl", "top": "ucie2_pipe7_bridge"},
+  "auto": {"design": true, "formal": false, "junit": false, "lcov": false, "resource": true, "lint": true,
+           "ai": true, "code_lines": true},
+  "flows": {
+    "lint":          {"pass": "\\[lint\\] RTL OK"},
+    "pyuvm":         {"pass": "TESTS=\\d+\\s+PASS=[1-9]\\d*\\s+FAIL=0", "fail": "TESTS=\\d+\\s+PASS=\\d+\\s+FAIL=[1-9]|^\\s*\\*\\*\\s+\\S+\\s+FAIL\\b"},
+    "fcov":          {"pass": "TESTS=\\d+\\s+PASS=[1-9]\\d*\\s+FAIL=0", "fail": "TESTS=\\d+\\s+PASS=\\d+\\s+FAIL=[1-9]"},
+    "coverage":      {"pass": "\\[COV\\]\\s+line=", "fail": "\\[COV\\] (ERROR|FAIL)"},
+    "formal":        {"pass": "^\\[FORMAL\\]\\s+\\S+:\\s+BMC depth \\S+ PASSED", "fail": "^\\[FORMAL\\]\\s+\\S+:\\s+BMC depth \\S+ FAILED", "not_run": "\\[FORMAL\\] SKIP:"},
+    "trace-compare": {"pass": "trace_compare: OK", "fail": "DIVERGENCE|HEADER MISMATCH",
+                      "requires": ["dv/pyuvm/build/bridge.trace", "dv/uvm/vlt/obj/bridge.trace"]}
+  },
+  "banners": [
+    {"flow": "fcov", "category": "coverage", "name": "fcov_pct", "unit": "%", "only_if_pass": true,
+     "regex": "\\[FCOV\\]\\s+bins=\\d+/\\d+\\s*=\\s*(?P<value>[\\d.]+)%"},
+    {"flow": "fcov", "category": "coverage", "name": "fcov_bins_hit", "unit": "bins", "only_if_pass": true,
+     "regex": "\\[FCOV\\]\\s+bins=(?P<value>\\d+)/\\d+"},
+    {"flow": "coverage", "category": "coverage", "name": "rtl_line_pct", "unit": "%", "regex": "\\[COV\\]\\s+line=(?P<value>[\\d.]+)%"},
+    {"flow": "coverage", "category": "coverage", "name": "rtl_branch_pct", "unit": "%", "regex": "\\[COV\\]\\s+branch=(?P<value>[\\d.]+)%"},
+    {"flow": "formal", "category": "formal", "name": "bmc_depth", "unit": "depth",
+     "regex": "^\\[FORMAL\\]\\s+(?P<scope>\\S+):\\s+BMC depth (?P<value>\\S+) (?P<status>PASSED|FAILED)"},
+    {"flow": "trace-compare", "category": "test", "name": "trace_cycles_identical", "unit": "cycles",
+     "regex": "trace_compare: OK\\s*[\\u2014-]\\s*(?P<value>\\d+) cycles identical"}
+  ],
+  "tests": [
+    {"name": "uvm (gate log)", "log": "dv/uvm/vlt/obj/run.log", "regex": "PASS: clean UVM report", "fail": "^FAIL: |\\[SVA\\]"}
+  ],
+  "kpis": [["test", "roundtrip_cycles"], ["test", "trace_cycles_identical"], ["coverage", "fcov_pct"]]
+}
