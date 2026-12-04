@@ -162,11 +162,6 @@ help:
 	@echo "                     ctrl FSM and the Gen5 gearbox (apt yosys+sby+z3;"
 	@echo "                      prints [FORMAL] <job>: BMC depth N PASSED; skips"
 	@echo "                      cleanly with exit 0 if sby is not installed)"
-	@echo "  make metrics       run + measure METRICS_FLOWS, parse their banners into metrics/metrics.db [local/CI; post-gate]"
-	@echo "                     (shared dv-swarm-kit collector, metrics/metrics.json: absent tiers = NOT_RUN,"
-	@echo "                      never FAIL; METRICS_ARGS=--once-per-sha is idempotent for push-triggered CI;"
-	@echo "                      advisory regression flags never fail this or any other target)"
-	@echo "  make dashboard     regenerate metrics/dashboard.html (self-contained, kit dashboard) [local/CI; post-gate]"
 	@echo "  make eda-playground regenerate the EDA Playground bundle          [local; off-gate]"
 	@echo "                     (dv/uvm/eda_playground/: design.sv + testbench.sv"
 	@echo "                      + all-in-one; flattens the UVM pkg includes)"
@@ -199,7 +194,6 @@ help:
 	@echo "  make railway-template  build the 4GB sandbox toolchain template [Railway]"
 	@echo "  make railway-swarm-probe   one cheap sandbox: RAM/os report    [dry-run; SWARM_APPLY=1]"
 	@echo "  make railway-swarm     N sandboxes: light elaborate smoke       [dry-run; SWARM_APPLY=1]"
-	@echo "  make swarm             DV swarm: manager+subagents, opens a PR   [needs claude + creds]"
 	@echo "  make railway-swarm-agents  Railway ca --claude swarm (alt path) [dry-run; SWARM_APPLY=1]"
 	@echo "                             (heavy --binary + trace_compare stay in CI)"
 	@echo "  make shell         open a terminal into a running container       [Codespaces/Railway/Docker]"
@@ -213,9 +207,7 @@ help:
 	@echo "                      (same RUNNER=): make uvm-attach (terminal into the run),"
 	@echo "                      uvm-remote-logs, uvm-remote-status, uvm-remote-down.)"
 	@echo "  make clean         remove build artifacts"
-	@echo "  swarm      Swarm A (verification) via Claude Code; swarm-rr = Swarm B (random regression); swarm-dry = show the command"
-	@echo "  batch      the Railway batch (docker/entrypoint.sh ci); board = swarm status; heavy T=<t> = one heavy target at a time"
-	@echo "  swarm-profile / swarm-kit-check   print .claude/swarm.env / check kit drift (shared kit: markrthomas/dv-swarm-kit)"
+	@$(MAKE) --no-print-directory help-kit
 
 # ---- Toolchain check / install ----------------------------------------------
 # `tools` verifies every tier's tools and installs the MISSING ones (apt + pip,
