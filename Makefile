@@ -490,7 +490,7 @@ formal:
 # own dv/uvm/vlt/obj/run.log, never edits rtl/dv or the trace emitters, and never changes the fixed
 # clock/reset/stimulus schedule. A tier that cannot run here is NOT_RUN, never FAIL, never a made-up number.
 # History before the switch was converted row by row (metrics/legacy/).
-METRICS_FLOWS ?= lint,pyuvm,fcov,coverage,formal,trace-compare
+METRICS_FLOWS ?= lint,pyuvm,uvm,fcov,coverage,formal,trace-compare
 
 # ---- EDA Playground bundle (Phase G increment 5) ----------------------------
 # ADDITIVE and OUTSIDE the gate. Concatenates the canonical rtl/ + dv/uvm/sv/

@@ -8,6 +8,8 @@
   "flows": {
     "lint":          {"pass": "\\[lint\\] RTL OK"},
     "pyuvm":         {"pass": "TESTS=\\d+\\s+PASS=[1-9]\\d*\\s+FAIL=0", "fail": "TESTS=\\d+\\s+PASS=\\d+\\s+FAIL=[1-9]|^\\s*\\*\\*\\s+\\S+\\s+FAIL\\b"},
+    "uvm":           {"pass": "PASS: clean UVM report", "fail": "FAIL: reported UVM_ERROR/UVM_FATAL",
+                      "requires": ["/opt/verilator/uvm"]},
     "fcov":          {"pass": "TESTS=\\d+\\s+PASS=[1-9]\\d*\\s+FAIL=0", "fail": "TESTS=\\d+\\s+PASS=\\d+\\s+FAIL=[1-9]"},
     "coverage":      {"pass": "\\[COV\\]\\s+line=", "fail": "\\[COV\\] (ERROR|FAIL)"},
     "formal":        {"pass": "^\\[FORMAL\\]\\s+\\S+:\\s+BMC depth \\S+ PASSED", "fail": "^\\[FORMAL\\]\\s+\\S+:\\s+BMC depth \\S+ FAILED", "not_run": "\\[FORMAL\\] SKIP:"},
