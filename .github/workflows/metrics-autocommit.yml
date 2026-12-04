@@ -68,9 +68,9 @@ jobs:
         run: |
           set -euo pipefail
           make metrics \
-            METRICS_TIERS=lint,pyuvm,fcov,coverage,formal \
-            METRICS_ARGS="--env ci --once-per-sha \
-              --note auto-commit-from-push-to-main \
+            METRICS_FLOWS=lint,pyuvm,fcov,coverage,formal \
+            METRICS_NOTE=auto-commit-from-push-to-main \
+            METRICS_ARGS="--trigger ci --once-per-sha \
               --make-arg PYTHON3=$(command -v python3)"
           make dashboard
 

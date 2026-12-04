@@ -20,7 +20,7 @@
 # re-scanned for every construct that would make a browser load something
 # (<script src>, <link>, @import, css url(), <img>/<iframe>/<object>/<embed>,
 # fetch()/XMLHttpRequest/importScripts, srcset) and the count is printed in the
-# [WAVES] banner. The scanner is imported from tools/metrics_dashboard.py so the
+# [WAVES] banner. The scanner (below; formerly in tools/metrics_dashboard.py) so the
 # two "single self-contained page" generators can never drift apart.
 #
 # DEV-ONLY and strictly OFF-GATE: no gate target, no CI job and no `metrics`
@@ -32,6 +32,7 @@ import argparse
 import base64
 import datetime
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -41,11 +42,29 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# Reused, deliberately: the layout reader from the increment-3 drift-guard and
-# the external-resource scanner from the metrics dashboard. One implementation
-# of each, so `make wave-check`, `make dashboard` and `make wave-web` all agree.
+# Reused, deliberately: the layout reader from the increment-3 drift-guard.
 from wave_check import layout_paths, RANGE_RE          # noqa: E402
-from metrics_dashboard import external_refs            # noqa: E402
+
+# External-resource scanner (formerly imported from tools/metrics_dashboard.py, retired 2026-12-03 when the
+# metrics moved to the shared dv-swarm-kit dashboard): every construct that would make the page fetch something.
+EXTERNAL_PATTERNS = (
+    ("<script src=",    re.compile(r"<script[^>]*\ssrc\s*=", re.I)),
+    ("<link ...>",      re.compile(r"<link\b", re.I)),
+    ("@import",         re.compile(r"@import", re.I)),
+    ("css url(...)",    re.compile(r"url\s*\(", re.I)),
+    ("<img/iframe/object/embed",
+     re.compile(r"<(?:img|iframe|object|embed)\b", re.I)),
+    ("fetch()/XHR",     re.compile(r"\bfetch\s*\(|XMLHttpRequest|importScripts",
+                                   re.I)),
+    ("srcset",          re.compile(r"\bsrcset\s*=", re.I)),
+)
+
+
+def external_refs(page: str) -> list:
+    """[(kind, count)] for every construct that would load an external asset."""
+    return [(name, len(rx.findall(page)))
+            for name, rx in EXTERNAL_PATTERNS if rx.search(page)]
+
 
 VIEWER = Path("dv/waves/viewer/wave_viewer.html")
 
