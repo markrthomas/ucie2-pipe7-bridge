@@ -29,7 +29,7 @@
      "regex": "trace_compare: OK\\s*[\\u2014-]\\s*(?P<value>\\d+) cycles identical"}
   ],
   "tests": [
-    {"name": "uvm (gate log)", "log": "dv/uvm/vlt/obj/run.log", "regex": "PASS: clean UVM report", "fail": "^FAIL: |\\[SVA\\]"}
+    {"name": "uvm (gate log)", "log": "dv/uvm/vlt/obj/run.log", "regex": "^UVM_ERROR :\\s*0\\s*$", "fail": "^UVM_(ERROR|FATAL) :\\s*[1-9]|\\[SVA\\]"}
   ],
   "kpis": [["test", "roundtrip_cycles"], ["test", "trace_cycles_identical"], ["coverage", "fcov_pct"]]
 }
