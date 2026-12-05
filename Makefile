@@ -153,7 +153,7 @@ help:
 	@echo "                     (the canonical target the container entrypoint runs)"
 	@echo "  make trace-compare cycle-accurate PyUVM==UVM trace diff        [CI/Railway]"
 	@echo "  make trace-compare-b2b  full-duplex B2B PyUVM==UVM trace diff  [CI/Railway]"
-	@echo "  make coverage      RTL line coverage of the directed round-trip [local; post-gate]"
+	@echo "  make coverage      RTL line coverage, merged over the directed PyUVM tests [local; post-gate]"
 	@echo "  make stress        stress / randomized simulation (n/a stub if none)"
 	@echo "                     (Verilator --coverage-line; prints [COV] line=NN.N%"
 	@echo "                      plus an informational [COV] branch=NN.N%;"
@@ -441,31 +441,77 @@ trace-compare-b2b:
 
 # ---- RTL line coverage (Phase F increment 2) --------------------------------
 # ADDITIVE and OUTSIDE the gate: never run inside/alongside lint/pyuvm/fcov/uvm/
-# trace-compare, and never inside a timed DV run. It re-runs the SAME directed
-# FDI round-trip (dv/pyuvm test_roundtrip) - same shared vectors and run length
-# as `make pyuvm` (VEC / RUN_PCLK) - in a SEPARATE, --coverage-line instrumented
-# build dir (dv/pyuvm/cov_build) with its own trace file (TRACE_OUT), so the
-# gate's own build and the byte-identical per-cycle trace are untouched. Verilator-only (needs
-# verilator_coverage); ~15 s.
+# trace-compare, and never inside a timed DV run. It re-runs every directed PyUVM
+# test that exercises the bridge RTL (COV_TESTS: the round-trip, fcov, the Phase I
+# control/error/Gen6/mgmt tests and the four B2B configs), each with the same
+# stimulus/parameters as its own target, in its own --coverage-line instrumented
+# build dir (dv/pyuvm/cov_build/<test>) and its own trace dir (TRACE_DIR), so the
+# gate's builds and per-cycle traces are untouched. The per-test datafiles
+# ($(COV_DIR)/parts/<test>.dat) are merged by tools/coverage_report.py (a line is
+# covered if any test hit it) and by verilator_coverage for the annotated sources.
+# A test that FAILs under coverage fails `make coverage` (no score from a broken
+# run); a test whose Python package is missing (fcov: cocotb_coverage) is reported
+# NOT RUN and left out of the merge, never scored as 0. Not included: b2b-longburst (it regenerates the shared vector at another
+# length) and the SV UVM tier (its --binary build is CI/Railway-only). Verilator-
+# only (needs verilator_coverage); ~2-4 min.
 #
 # The floor is ADVISORY for now (report only). Once the baseline is agreed,
 # enforce it with `make coverage COV_MIN=NN` (and add COV_MIN to the CI step).
 COV_DIR            ?= build/coverage
 COV_MIN            ?=
 VERILATOR_COVERAGE ?= verilator_coverage
+COV_TESTS          ?= roundtrip fcov link_fsm is_os err_inject gen6 flit_cancel mgmt \
+                      b2b_ucie b2b_pcie b2b_ucie_fd b2b_pcie_fd
+
+# per-test make arguments: exactly what each test's own target passes (MODULE, TOPLEVEL, PW, ...)
+COV_ENV_roundtrip   = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
+COV_ARGS_roundtrip  = MODULE=test_roundtrip
+COV_ARGS_fcov       = MODULE=test_fcov
+COV_NEEDS_fcov      = cocotb_coverage
+COV_ARGS_link_fsm   = MODULE=test_link_fsm
+COV_ARGS_is_os      = MODULE=test_is_os
+COV_ARGS_err_inject = MODULE=test_err_inject
+COV_ARGS_gen6       = MODULE=test_gen6 PW=160
+COV_ARGS_flit_cancel = MODULE=test_flit_cancel PW=160
+COV_ARGS_mgmt       = MODULE=test_mgmt
+COV_ENV_b2b_ucie    = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
+COV_ARGS_b2b_ucie   = MODULE=test_b2b_ucie TOPLEVEL=b2b_ucie_pcie_ucie EXTRA_VERILOG=$(HARNESS)/b2b_ucie_pcie_ucie.sv
+COV_ENV_b2b_pcie    = VEC="$(VEC)" VEC_WORDS="$(VEC_WORDS)" RUN_PCLK="$(RUN_PCLK)"
+COV_ARGS_b2b_pcie   = MODULE=test_b2b_pcie TOPLEVEL=b2b_pcie_ucie_pcie EXTRA_VERILOG=$(HARNESS)/b2b_pcie_ucie_pcie.sv
+COV_ENV_b2b_ucie_fd = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
+COV_ARGS_b2b_ucie_fd = MODULE=test_b2b_ucie_fd TOPLEVEL=b2b_ucie_pcie_ucie_fd EXTRA_VERILOG=$(HARNESS)/b2b_ucie_pcie_ucie_fd.sv
+COV_ENV_b2b_pcie_fd = VEC="$(VEC)" VEC_WORDS="$(VEC_WORDS)" RUN_PCLK="$(RUN_PCLK)"
+COV_ARGS_b2b_pcie_fd = MODULE=test_b2b_pcie_fd TOPLEVEL=b2b_pcie_ucie_pcie_fd EXTRA_VERILOG=$(HARNESS)/b2b_pcie_ucie_pcie_fd.sv
 
 coverage: gen-vectors
-	rm -f dv/pyuvm/coverage.dat dv/pyuvm/cov_build/coverage.dat
-	$(LOCAL_ENV) VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)" $(MAKE) -C dv/pyuvm RTL_COVERAGE=1 SIM=verilator
-	mkdir -p $(COV_DIR)
-	@if   [ -f dv/pyuvm/coverage.dat ];           then mv -f dv/pyuvm/coverage.dat           $(COV_DIR)/coverage.dat; \
-	 elif [ -f dv/pyuvm/cov_build/coverage.dat ]; then mv -f dv/pyuvm/cov_build/coverage.dat $(COV_DIR)/coverage.dat; \
-	 else echo "[COV] ERROR: the instrumented run produced no coverage.dat"; exit 1; fi
+	rm -rf $(COV_DIR)/parts dv/pyuvm/coverage.dat
+	mkdir -p $(COV_DIR)/parts
+	@set -e; for t in $(COV_TESTS); do $(MAKE) --no-print-directory cov-part-$$t; done
+	-$(LOCAL_ENV) $(VERILATOR_COVERAGE) --write $(COV_DIR)/coverage.dat $(COV_DIR)/parts/*.dat
 	-$(LOCAL_ENV) $(VERILATOR_COVERAGE) --annotate $(COV_DIR)/annotated --annotate-min 1 \
-	  $(COV_DIR)/coverage.dat
-	$(PYTHON) tools/coverage_report.py $(COV_DIR)/coverage.dat \
+	  $(COV_DIR)/parts/*.dat
+	$(PYTHON) tools/coverage_report.py $$(for t in $(COV_TESTS); do [ -f $(COV_DIR)/parts/$$t.dat ] && echo $(COV_DIR)/parts/$$t.dat; done) \
 	  --rtl-dir $(RTL_DIR) --report $(COV_DIR)/coverage.txt \
 	  $(if $(COV_MIN),--min $(COV_MIN))
+
+# one instrumented test -> $(COV_DIR)/parts/<test>.dat (called by `coverage`; needs the shared vectors)
+cov-part-%:
+	@if [ -z "$(COV_ARGS_$*)" ]; then echo "[COV] ERROR: no COV_ARGS_$* for test $*"; exit 1; fi
+	@# a test whose Python package is absent is NOT RUN (said loudly, left out of the merge), never scored as 0
+	@if [ -n "$(COV_NEEDS_$*)" ] && ! $(PYTHON) -c "import $(COV_NEEDS_$*)" 2>/dev/null; then \
+	  echo "[COV] NOT RUN: $* (python module $(COV_NEEDS_$*) not installed) - excluded from the merged number"; \
+	  exit 0; fi; \
+	$(MAKE) --no-print-directory cov-run-$*
+
+cov-run-%:
+	@echo "[COV] running $* (instrumented)"
+	rm -f dv/pyuvm/coverage.dat dv/pyuvm/cov_build/$*/coverage.dat
+	$(LOCAL_ENV) $(COV_ENV_$*) $(MAKE) -C dv/pyuvm RTL_COVERAGE=1 SIM=verilator \
+	  SIM_BUILD=$(abspath dv/pyuvm/cov_build/$*) TRACE_DIR=$(abspath dv/pyuvm/cov_build/$*) $(COV_ARGS_$*)
+	@mkdir -p $(COV_DIR)/parts
+	@if   [ -f dv/pyuvm/coverage.dat ];              then mv -f dv/pyuvm/coverage.dat              $(COV_DIR)/parts/$*.dat; \
+	 elif [ -f dv/pyuvm/cov_build/$*/coverage.dat ]; then mv -f dv/pyuvm/cov_build/$*/coverage.dat $(COV_DIR)/parts/$*.dat; \
+	 else echo "[COV] ERROR: $* produced no coverage.dat"; exit 1; fi
 
 # ---- Formal / SymbiYosys BMC (Phase F increment 3) --------------------------
 # ADDITIVE and OUTSIDE the gate: never run inside/alongside lint/pyuvm/fcov/uvm/

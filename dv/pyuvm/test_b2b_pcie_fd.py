@@ -61,9 +61,10 @@ class B2bPcieFdTest(uvm_test):
         # UVM b2b_pcie_fd_test emits the same columns so trace_compare holds the
         # two full-duplex TBs in cycle-lockstep. Distinct filename from the sacred
         # single-bridge bridge.trace, so that cross-check is untouched.
-        os.makedirs("build", exist_ok=True)
+        trace_dir = os.environ.get("TRACE_DIR") or "build"  # coverage/wave builds use their own dir
+        os.makedirs(trace_dir, exist_ok=True)
         cols = btf.PCIE_FD_COLUMNS
-        with open("build/b2b_pcie_fd.trace", "w") as f:
+        with open(os.path.join(trace_dir, "b2b_pcie_fd.trace"), "w") as f:
             f.write(btf.header(cols) + "\n")
             for cyc in range(RUN_PCLK):
                 await RisingEdge(dut.pclk)

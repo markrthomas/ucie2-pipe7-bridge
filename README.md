@@ -280,25 +280,40 @@ make coverage        # [COV] line=NN.N% + [COV] branch=NN.N%
 make coverage COV_MIN=80   # same, but fail below the floor (not enabled yet)
 ```
 
-`make coverage` re-runs the **directed FDI round-trip** (`dv/pyuvm/test_roundtrip`)
-in a *separate* Verilator `--coverage-line` build dir (`dv/pyuvm/cov_build`,
-switched on only by `RTL_COVERAGE=1`) and scores it with `tools/coverage_report.py`:
-per-instance points are merged by `(file, line)`, only `rtl/` sources count, and
-branch points are reported separately (never part of the `line=` number).
+`make coverage` re-runs **every directed PyUVM test that exercises the bridge RTL**
+(`COV_TESTS`: the round-trip, `fcov`, `link_fsm`, `is_os`, `err_inject`, `gen6`,
+`flit_cancel`, `mgmt` and the four B2B configs), each with exactly the stimulus and
+parameters of its own target, in its own Verilator `--coverage-line` build dir
+(`dv/pyuvm/cov_build/<test>`, switched on only by `RTL_COVERAGE=1`) and its own
+trace dir (`TRACE_DIR`), so the gate's builds and per-cycle traces are untouched.
+`tools/coverage_report.py` merges the per-test datafiles (`build/coverage/parts/`):
+per-instance points are merged by `(file, line)` and a line counts as covered when
+any test hit it; only `rtl/` sources count, and branch points are reported
+separately (never part of the `line=` number). The report also has a per-test
+table: lines each test hits, and how many no other test reaches.
+
+A test that fails under coverage fails `make coverage`. A test whose Python module
+is missing (`fcov` needs `cocotb_coverage`) prints `[COV] NOT RUN: ...` and is left
+out of the merge, never scored as 0. Not included: `b2b-longburst` (it regenerates
+the shared vector at another length) and the SV UVM tier (CI/Railway-only build).
+"Lines" are Verilator's line coverage points (76 in `rtl/`), not raw source lines.
 
 It is **additive and outside the gate** — it is not run by `lint`/`pyuvm`/`fcov`/
 `uvm`/`trace-compare`, and in CI it is a post-gate step in `uvm-verilator.yml`
 (after `trace-compare`, `continue-on-error: true`), so it can never perturb the
 byte-identical cross-check.
 
-Measured baseline: **`[COV] line=63.3%` (38/60 RTL lines)** and
-**`[COV] branch=75.6%` (34/45 RTL branch points)**. Only the `line=` number is
-ever gateable (`COV_MIN`); the `branch=` banner is informational and is what
-Phase G increment 1 records as `coverage_branch_pct`. The uncovered lines
-are concentrated in `pipe7_msgbus_master.sv` and `pipe7_mac_ctrl_fsm.sv`, which
-the loopback round-trip does not drive (the `make fcov` tier sweeps those). The
-floor is **advisory (report only)** for now; a `>= NN%` gate is set via `COV_MIN`
-once the baseline is agreed — deliberately *not* enabled in this change.
+Measured baseline (2026-12-05, all 12 tests, Verilator 5.048, cocotb 1.9.2):
+**`[COV] line=94.7%` (72/76 RTL lines)** and **`[COV] branch=94.2%` (49/52)**.
+The round-trip alone reaches 56.6%; `mgmt` (10 lines) and `fcov` (7) add lines
+nothing else reaches. Still uncovered: `pipe7_mac_ctrl_fsm.sv:158-159` and
+`pipe7_msgbus_master.sv:82-83`. Only the `line=` number is ever gateable
+(`COV_MIN`); the `branch=` banner is informational and is what Phase G increment 1
+records as `coverage_branch_pct`. The floor is **advisory (report only)** for
+now; a `>= NN%` gate is set via `COV_MIN` once the baseline is agreed —
+deliberately *not* enabled in this change. In GitHub CI the `uvm-verilator` job
+installs cocotb 2.x without `cocotb_coverage`, so there `fcov` is NOT RUN and the
+figure excludes its lines.
 
 > If a cocotb build here dies with `ModuleNotFoundError: No module named
 > 'encodings'`, that is a host quirk unrelated to this repo: cocotb exports

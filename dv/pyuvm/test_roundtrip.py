@@ -36,9 +36,9 @@ PIPE_WIDTH = 80
 #                   `make -C dv/pyuvm` still runs.
 RUN_PCLK   = int(os.environ.get("RUN_PCLK", "200"))
 # Where the per-cycle trace goes. The gate run writes the canonical build/bridge.trace that trace-compare
-# diffs; the instrumented coverage/wave builds (dv/pyuvm/Makefile, RTL_COVERAGE=1 / WAVES=1) point this at
+# diffs; the instrumented coverage/wave builds (dv/pyuvm/Makefile, RTL_COVERAGE=1 / WAVES=1) set TRACE_DIR to
 # their own build dir, so re-running the round-trip there never overwrites the gate's trace.
-TRACE_OUT  = os.environ.get("TRACE_OUT") or os.path.join("build", "bridge.trace")
+TRACE_OUT  = os.path.join(os.environ.get("TRACE_DIR") or "build", "bridge.trace")
 VEC_FILE   = os.environ.get("VEC") or os.path.join(
     os.path.dirname(__file__), "..", "common", "vectors", "fdi_flits_ramp8.vec")
 
