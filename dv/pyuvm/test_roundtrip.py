@@ -35,6 +35,10 @@ PIPE_WIDTH = 80
 #                   falls back to the committed directed ramp so a bare
 #                   `make -C dv/pyuvm` still runs.
 RUN_PCLK   = int(os.environ.get("RUN_PCLK", "200"))
+# Where the per-cycle trace goes. The gate run writes the canonical build/bridge.trace that trace-compare
+# diffs; the instrumented coverage/wave builds (dv/pyuvm/Makefile, RTL_COVERAGE=1 / WAVES=1) point this at
+# their own build dir, so re-running the round-trip there never overwrites the gate's trace.
+TRACE_OUT  = os.environ.get("TRACE_OUT") or os.path.join("build", "bridge.trace")
 VEC_FILE   = os.environ.get("VEC") or os.path.join(
     os.path.dirname(__file__), "..", "common", "vectors", "fdi_flits_ramp8.vec")
 
@@ -72,8 +76,8 @@ class RoundtripTest(uvm_test):
         cocotb.start_soon(seq.start(self.env.agent.seqr))
 
         # Canonical per-cycle trace (identical loop to B4; cross-check producer).
-        os.makedirs("build", exist_ok=True)
-        with open("build/bridge.trace", "w") as f:
+        os.makedirs(os.path.dirname(TRACE_OUT) or ".", exist_ok=True)
+        with open(TRACE_OUT, "w") as f:
             f.write(tf.TRACE_HEADER + "\n")
             for cyc in range(RUN_PCLK):
                 await RisingEdge(dut.pclk)
