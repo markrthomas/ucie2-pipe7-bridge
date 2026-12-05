@@ -2,8 +2,10 @@
 """Summarise a Verilator ``coverage.dat`` into an RTL line-coverage report.
 
 Phase F increment 2 (see ``docs/phase_f_env_enhancements.md``). Consumes the
-``--coverage-line`` datafile written by the directed round-trip run
-(``make coverage``) and prints a per-file table plus the banner::
+``--coverage-line`` datafile(s) written by ``make coverage`` - one per directed
+PyUVM test it runs (round-trip, fcov, the Phase I control/error/Gen6/mgmt tests
+and the four B2B configs) - merges them, and prints a per-file table, a per-test
+contribution table, plus the banner::
 
     [COV] line=NN.N%
     [COV] branch=NN.N%      (informational, not gated; omitted if no such points)
@@ -99,15 +101,42 @@ def pct(covered, total):
     return 100.0 * covered / total if total else 0.0
 
 
-def render(dat_path, rtl_dir, uncovered_limit):
-    lines, branches = collect(dat_path, rtl_dir)
+def label_of(dat_path):
+    """Test name for a datafile: its stem (make coverage writes <test>.dat)."""
+    return os.path.splitext(os.path.basename(dat_path))[0]
+
+
+def merge(maps):
+    """Union of per-run point maps: a point's count is its max over the runs."""
+    out = defaultdict(int)
+    for m in maps:
+        for key, count in m.items():
+            out[key] = max(out[key], count)
+    return out
+
+
+def render(dat_paths, rtl_dir, uncovered_limit):
+    runs = [(label_of(p),) + collect(p, rtl_dir) for p in dat_paths]
+    lines = merge(r[1] for r in runs)
+    branches = merge(r[2] for r in runs)
     tally, covered, total = per_file(lines)
     _, br_covered, br_total = per_file(branches)
 
     out = []
-    out.append("Verilator line coverage — directed FDI round-trip (make coverage)")
-    out.append(f"datafile: {dat_path}")
+    out.append(f"Verilator line coverage — {len(runs)} directed PyUVM test(s), merged (make coverage)")
+    out.append("datafile(s): " + ", ".join(dat_paths))
     out.append("")
+    if len(runs) > 1:
+        # what each test hits on its own, and the lines no other test reaches (its unique contribution)
+        hit_by = {lab: {k for k, v in lm.items() if v > 0} for lab, lm, _ in runs}
+        out.append(f"{'test':<22} {'lines hit':>10} {'of total':>9} {'only this test':>15}")
+        out.append("-" * 59)
+        for lab, _lm, _bm in runs:
+            others = set().union(*(h for l2, h in hit_by.items() if l2 != lab))
+            mine = hit_by[lab]
+            out.append(f"{lab:<22} {len(mine):>10} {pct(len(mine), total):>8.1f}% "
+                       f"{len(mine - others):>15}")
+        out.append("")
     out.append(f"{'file':<34} {'covered':>8} {'total':>7} {'line%':>7}")
     out.append("-" * 59)
     for src in sorted(tally):
@@ -132,7 +161,8 @@ def render(dat_path, rtl_dir, uncovered_limit):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("datafile", help="Verilator coverage.dat")
+    ap.add_argument("datafiles", nargs="+", metavar="datafile",
+                    help="Verilator coverage.dat file(s); several are merged (union by file:line)")
     ap.add_argument("--rtl-dir", default="rtl", help="only score sources under here")
     ap.add_argument("--report", help="also write the text report here")
     ap.add_argument("--min", type=float, default=None,
@@ -140,12 +170,13 @@ def main(argv=None):
     ap.add_argument("--uncovered-limit", type=int, default=40)
     args = ap.parse_args(argv)
 
-    if not os.path.isfile(args.datafile):
-        print(f"[COV] ERROR: no coverage datafile at {args.datafile}", file=sys.stderr)
+    missing = [p for p in args.datafiles if not os.path.isfile(p)]
+    if missing:
+        print(f"[COV] ERROR: no coverage datafile at {', '.join(missing)}", file=sys.stderr)
         return 2
 
     text, covered, total, br_covered, br_total = render(
-        args.datafile, args.rtl_dir, args.uncovered_limit)
+        args.datafiles, args.rtl_dir, args.uncovered_limit)
     if total == 0:
         print("[COV] ERROR: no RTL line-coverage points found "
               f"(rtl-dir={args.rtl_dir})", file=sys.stderr)

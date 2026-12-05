@@ -66,8 +66,10 @@ endif
 ifeq ($(RTL_COVERAGE),1)
     SIM_BUILD  := $(abspath cov_build)
     EXTRA_ARGS += --coverage-line
-    # its own trace file: the gate's build/bridge.trace (trace-compare's input) is left alone
-    export TRACE_OUT := $(abspath cov_build/bridge.trace)
+    # its own trace dir: the gate's build/*.trace (trace-compare's inputs) are left alone. `make coverage`
+    # passes a per-test SIM_BUILD and TRACE_DIR on the command line, which override these defaults.
+    TRACE_DIR ?= $(abspath cov_build)
+    export TRACE_DIR
 endif
 
 # ---- Waveform dump build (Phase G increment 3) ------------------------------
@@ -91,7 +93,8 @@ WAVE_FILE ?= $(WAVE_DIR)/$(MODULE).fst
 
 ifeq ($(WAVES),1)
     SIM_BUILD    := $(abspath wave_build)
-    export TRACE_OUT := $(abspath wave_build/bridge.trace)
+    TRACE_DIR ?= $(abspath wave_build)
+    export TRACE_DIR
     COMPILE_ARGS += -DWAVES --trace-fst --trace-structs
     SIM_ARGS     += --trace --trace-file $(WAVE_FILE)
 endif
