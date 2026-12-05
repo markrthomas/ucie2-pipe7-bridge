@@ -46,9 +46,10 @@ ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONIOENCODING=UTF-8 PYTHONUTF8=1
 # FST -> VCD conversion `make wave-web` does at bundle time (increment 4). This
 # is a headless batch image, so the GUI half is never used; nothing in the gate
 # (lint/pyuvm/fcov/uvm/trace-compare) touches it. apt.
-# `iverilog` (apt Icarus 12 on 24.04) is the independent engine of the functional-coverage tier (`make fcov`).
+# `iverilog` (apt Icarus 12 on 24.04) is the independent engine of the functional-coverage tier (`make fcov`);
+# `python3-dev` provides libpython3.12.so, which cocotb's simulator plugin loads (else find_libpython fails).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      g++ make perl python3 python3-pip ccache z3 yosys git gtkwave iverilog \
+      g++ make perl python3 python3-dev python3-pip ccache z3 yosys git gtkwave iverilog \
       libgoogle-perftools-dev zlib1g zlib1g-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 # SymbiYosys (github.com/YosysHQ/sby) is pure Python -- `make install` just
