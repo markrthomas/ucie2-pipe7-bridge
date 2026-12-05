@@ -184,10 +184,12 @@ interface ucie2_pipe7_if #(
   logic [FDI_W-1:0] lp_data       = '0;
   logic             lp_valid       = 1'b0;
   logic             lp_irdy        = 1'b0;
+  logic             lp_is_os       = 1'b0;   // flit-type (I2); default data -> round-trip byte-identical
   logic             pl_trdy;
   // FDI receive (bridge -> Protocol Layer)
   logic [FDI_W-1:0] pl_data;
   logic             pl_valid;
+  logic             pl_is_os;
   logic             pl_flit_cancel;
   // FDI link state machine
   // lp_state_req MUST be initialised to FDI_RESET (0): if it is x at reset
@@ -378,7 +380,13 @@ class fdi_driver extends uvm_driver#(fdi_flit_item);
   // lclk honoring #0.1 post-edge writes, then deassert.
   virtual task drive();
     int unsigned n_flits;
+    bit          pkt_track;
     if (!$value$plusargs("N_FLITS=%d", n_flits)) n_flits = N_FLITS;
+    // Packet-tracking mode (opt-in via +PKT_TRACK; off by default). Read once; the
+    // per-flit `uvm_info below is zero sim-time, so it never adds an edge wait or
+    // shifts the schedule -- the byte-identical trace is unchanged. Mirrors the
+    // PyUVM PKT_TRACK env switch.
+    pkt_track = $test$plusargs("PKT_TRACK");
     vif.lp_state_req = FDI_ACTIVE;
     repeat (BRINGUP_LCLK) @(posedge vif.lclk);
     for (int i = 0; i < n_flits; i++) begin
@@ -393,6 +401,9 @@ class fdi_driver extends uvm_driver#(fdi_flit_item);
       // the schedule is unchanged. Mirrors the PyUVM driver's pl_trdy gate.
       do begin @(posedge vif.lclk); #0.1; end while (!vif.pl_trdy);
       drv_ap.write(req.data);                     // accepted this cycle
+      if (pkt_track)
+        `uvm_info("PKT", $sformatf("DRIVE   fdi flit #%0d data=%h is_os=%0d @%0t",
+                                   i, req.data, req.is_os, $realtime), UVM_LOW)
       seq_item_port.item_done();                 // zero sim time
     end
     #0.1;
@@ -423,15 +434,24 @@ endclass
 class fdi_rx_monitor extends uvm_monitor;
   virtual ucie2_pipe7_if vif;
   uvm_analysis_port#(bit [FDIW-1:0]) ap;
+  int unsigned rx_i;                              // recovered-flit index (PKT track)
   `uvm_component_utils(fdi_rx_monitor)
   function new(string name, uvm_component parent);
     super.new(name, parent);
     ap = new("ap", this);
   endfunction
   virtual task capture();
+    bit pkt_track;
+    pkt_track = $test$plusargs("PKT_TRACK");      // opt-in; zero sim-time logging only
     forever begin
       @(posedge vif.lclk); #0.1;
-      if (vif.pl_valid) ap.write(vif.pl_data);
+      if (vif.pl_valid) begin
+        ap.write(vif.pl_data);
+        if (pkt_track)
+          `uvm_info("PKT", $sformatf("RECOVER fdi flit #%0d data=%h @%0t",
+                                     rx_i, vif.pl_data, $realtime), UVM_LOW)
+        rx_i++;
+      end
     end
   endtask
 endclass
@@ -478,15 +498,31 @@ endclass
 class pipe_tx_monitor extends uvm_monitor;
   virtual ucie2_pipe7_if vif;
   uvm_analysis_port#(bit [PW-1:0]) ap;
+  int unsigned w_i;                               // TX-word index (PKT track)
   `uvm_component_utils(pipe_tx_monitor)
   function new(string name, uvm_component parent);
     super.new(name, parent);
     ap = new("ap", this);
   endfunction
   virtual task capture();
+    bit pkt_track;
+    bit locked_prev;
+    pkt_track = $test$plusargs("PKT_TRACK");      // opt-in; zero sim-time logging only
     forever begin
       @(posedge vif.pclk); #0.1;
-      if (vif.tx_data_valid) ap.write(vif.tx_data);
+      if (vif.tx_data_valid) begin
+        ap.write(vif.tx_data);
+        if (pkt_track)
+          `uvm_info("PKT", $sformatf("TXWORD  pipe word #%0d data=%h @%0t",
+                                     w_i, vif.tx_data, $realtime), UVM_LOW)
+        w_i++;
+      end
+      if (pkt_track && vif.block_locked && !locked_prev)
+        `uvm_info("PKT", $sformatf("LOCK    deframer reached block_locked @%0t",
+                                   $realtime), UVM_LOW)
+      locked_prev = vif.block_locked;
+      if (pkt_track && vif.sync_error)
+        `uvm_info("PKT", $sformatf("SYNCERR deframer sync_error @%0t", $realtime), UVM_LOW)
     end
   endtask
 endclass
@@ -779,9 +815,10 @@ module tb_ucie2_pipe7;
     .lclk(lclk), .lclk_rst_n(lclk_rst_n), .pclk(pclk), .pclk_rst_n(pclk_rst_n),
     // FDI TX
     .lp_data(vif.lp_data), .lp_valid(vif.lp_valid), .lp_irdy(vif.lp_irdy),
-    .pl_trdy(vif.pl_trdy),
+    .lp_is_os(vif.lp_is_os), .pl_trdy(vif.pl_trdy),
     // FDI RX
-    .pl_data(vif.pl_data), .pl_valid(vif.pl_valid), .pl_flit_cancel(vif.pl_flit_cancel),
+    .pl_data(vif.pl_data), .pl_valid(vif.pl_valid), .pl_is_os(vif.pl_is_os),
+    .pl_flit_cancel(vif.pl_flit_cancel),
     // FDI state machine
     .lp_state_req(vif.lp_state_req), .pl_state_sts(vif.pl_state_sts),
     .lp_linkerror(vif.lp_linkerror), .pl_stallreq(vif.pl_stallreq),
