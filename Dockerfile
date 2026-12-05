@@ -46,14 +46,20 @@ ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONIOENCODING=UTF-8 PYTHONUTF8=1
 # FST -> VCD conversion `make wave-web` does at bundle time (increment 4). This
 # is a headless batch image, so the GUI half is never used; nothing in the gate
 # (lint/pyuvm/fcov/uvm/trace-compare) touches it. apt.
+# `iverilog` (apt Icarus 12 on 24.04) is the independent engine of the functional-coverage tier (`make fcov`).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      g++ make perl python3 python3-pip ccache z3 yosys git gtkwave \
+      g++ make perl python3 python3-pip ccache z3 yosys git gtkwave iverilog \
       libgoogle-perftools-dev zlib1g zlib1g-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 # SymbiYosys (github.com/YosysHQ/sby) is pure Python -- `make install` just
 # copies sbysrc/*.py into place, so a shallow clone is fast (no compile). It
 # needs the `click` module at runtime. This is the formal tier (Phase F
 # increment 3, `make formal`).
+# cocotb + pyuvm + cocotb_coverage: the PyUVM tier, its RTL line coverage and the fcov tier, so the Railway batch
+# measures pyuvm / fcov / coverage / trace-compare too (the same pins as metrics-autocommit.yml; cocotb_coverage
+# needs the cocotb 1.9.x line, which runs on the from-source Verilator below).
+RUN pip3 install --break-system-packages --no-cache-dir \
+      "cocotb==1.9.2" "cocotb_coverage==1.2.0" "pyuvm==4.0.1"
 RUN pip3 install --break-system-packages --no-cache-dir click \
     && git clone https://github.com/YosysHQ/sby /tmp/sby && git -C /tmp/sby checkout 79fc9eddca5e33a28cc2f2cd19c9825efd9a7255 \
     && make -C /tmp/sby install \
