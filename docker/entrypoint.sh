@@ -2,7 +2,7 @@
 # docker/entrypoint.sh — container entrypoint (Railway batch job / Codespaces / local run).
 # [swarm-kit: shared file, do not fork per repo; repo specifics come from .claude/swarm.env]
 #   (no args) | ci   : the repo's full batch, then publish the results to the `metrics-data` branch:
-#                        METRICS=yes -> make metrics (+ CROSSCHECK_TARGET) + make dashboard
+#                        METRICS=yes -> make metrics (+ CROSSCHECK_TARGET unless METRICS_FLOWS has it) + make dashboard
 #                        otherwise   -> make $CI_TARGET $MAKE_OVERRIDES, full log kept in logs/batch.log
 #                      exit non-zero if anything failed
 #   make <targets>   : make <targets> $MAKE_OVERRIDES (same log trimming / preflight as ci)
@@ -102,8 +102,13 @@ case "$mode" in
       # METRICS_FLOWS default comes from swarm.env; a Railway variable overrides it
       make metrics METRICS_FLOWS="${METRICS_FLOWS:-$CI_TARGET}" METRICS_NOTE="${METRICS_NOTE:-container run}" "${overrides[@]}" || rc=$?
       # a cross-check needs every env; with a reduced METRICS_FLOWS it would always fail, so it runs only
-      # for the profile's default flow list or RUN_CROSSCHECK=1
-      if [ -n "${CROSSCHECK_TARGET:-}" ] && { [ "${RUN_CROSSCHECK:-}" = "1" ] || [[ " $SWARM_ENV_OVERRIDES " != *" METRICS_FLOWS "* ]]; }; then
+      # for the profile's default flow list or RUN_CROSSCHECK=1.  When METRICS_FLOWS already lists it, make metrics
+      # ran + measured it (a real divergence is a FAIL row and rc!=0; missing inputs - an env the image can't run -
+      # are NOT_RUN via metrics.json `requires`), so it is not run a second time here.
+      flows=" $(echo "${METRICS_FLOWS:-$CI_TARGET}" | tr ',' ' ') "
+      if [ -n "${CROSSCHECK_TARGET:-}" ] && [[ "$flows" == *" $CROSSCHECK_TARGET "* ]] && [ "${RUN_CROSSCHECK:-}" != "1" ]; then
+        echo "entrypoint: $CROSSCHECK_TARGET is in METRICS_FLOWS - already run + measured by make metrics"
+      elif [ -n "${CROSSCHECK_TARGET:-}" ] && { [ "${RUN_CROSSCHECK:-}" = "1" ] || [[ " $SWARM_ENV_OVERRIDES " != *" METRICS_FLOWS "* ]]; }; then
         make "$CROSSCHECK_TARGET" "${overrides[@]}" || rc=$?
       fi
       make dashboard || rc=$?
