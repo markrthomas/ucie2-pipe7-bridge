@@ -96,6 +96,12 @@ jobs:
       - name: Management/sideband register-access test (Phase I I4)
         run: make mgmt
 
+      - name: MAC ctrl FSM unit test, PCLK-as-PHY-input mode (make mac-ctrl-pclk)
+        run: make mac-ctrl-pclk
+
+      - name: Message-bus master M2P framing unit test (make msgbus-framing)
+        run: make msgbus-framing
+
       - name: Cycle-accurate cross-check (PyUVM trace == UVM trace)
         run: make trace-compare
 

@@ -1,0 +1,15 @@
+# RTL line-coverage waivers for `make coverage` (tools/coverage_report.py --waivers).
+# Format: <rtl file basename>:<line>  <reason>.  A waived point is removed from BOTH the covered and
+# the total count, listed in build/coverage/coverage.txt, and the banner says how many were waived and
+# what the unwaived figure is.  A waiver that no longer applies (the point is now hit, or no longer
+# exists) is reported and ignored, so stale entries cannot hide anything.  Waive only points that
+# cannot be counted or cannot be reached, never points that merely lack a test.
+#
+# Verilator --coverage-line never increments the points on `if (...) return ...;` lines inside a
+# function: reproduced standalone with Verilator 5.048 (a 3-way if/else-return function called 9
+# times with every argument combination: all three return lines read %000000).  pipe7_msgbus_master's
+# cmd_of() is such a function.  It IS executed and checked: make msgbus-framing asserts the M2P
+# opcode byte for read / uncommitted write / committed write (MB_READ / MB_WRITE_UNCOMMIT /
+# MB_WRITE_COMMIT), and swapping the two write opcodes in cmd_of() makes that test fail.
+pipe7_msgbus_master.sv:82  Verilator cannot count if/else-return lines in a function; cmd_of() checked by make msgbus-framing
+pipe7_msgbus_master.sv:83  Verilator cannot count if/else-return lines in a function; cmd_of() checked by make msgbus-framing
