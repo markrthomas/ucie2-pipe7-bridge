@@ -516,7 +516,7 @@ RTL/DV repo); what is specific to this repo is declarative in `metrics/metrics.j
 
 | command | what |
 |---|---|
-| `make metrics` | run + measure `METRICS_FLOWS` (default `lint,pyuvm,uvm,fcov,coverage,formal,trace-compare`; `uvm` runs only where the image's `/opt/verilator/uvm` exists, i.e. Railway / the container, else NOT_RUN) and parse their banners into `metrics/metrics.db` |
+| `make metrics` | run + measure `METRICS_FLOWS` (default `lint,pyuvm,uvm,trace-compare,fcov,coverage,formal`; `uvm` runs only where the image's `/opt/verilator/uvm` exists, i.e. Railway / the container, else NOT_RUN) and parse their banners into `metrics/metrics.db` |
 | `make metrics METRICS_FLOWS=lint,pyuvm` | a subset |
 | `make metrics METRICS_ARGS="--trigger ci --once-per-sha"` | idempotent: a clean tree whose sha + trigger is already collected runs nothing (the push-to-main auto-commit workflow uses this) |
 | `make dashboard` | regenerate the self-contained `metrics/dashboard.html` |
