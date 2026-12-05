@@ -1,9 +1,9 @@
 {
- "ts_utc": "2026-12-05T17:20:53Z",
+ "ts_utc": "2026-12-05T17:38:50Z",
  "git_sha": "3137d19",
- "exit_code": 0,
+ "exit_code": 2,
  "service": "ucie2-pipe7-bridge",
  "environment": "production",
- "deployment_id": "78870789-eece-41af-974a-e9c503e871a3",
+ "deployment_id": "f0089997-0e76-4dc9-a3c6-d01c54351bd9",
  "note": ""
 }
