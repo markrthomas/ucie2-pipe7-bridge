@@ -442,9 +442,10 @@ trace-compare-b2b:
 # ---- RTL line coverage (Phase F increment 2) --------------------------------
 # ADDITIVE and OUTSIDE the gate: never run inside/alongside lint/pyuvm/fcov/uvm/
 # trace-compare, and never inside a timed DV run. It re-runs the SAME directed
-# FDI round-trip (dv/pyuvm test_roundtrip) in a SEPARATE, --coverage-line
-# instrumented build dir (dv/pyuvm/cov_build), so the gate's own build and the
-# byte-identical per-cycle trace are untouched. Verilator-only (needs
+# FDI round-trip (dv/pyuvm test_roundtrip) - same shared vectors and run length
+# as `make pyuvm` (VEC / RUN_PCLK) - in a SEPARATE, --coverage-line instrumented
+# build dir (dv/pyuvm/cov_build) with its own trace file (TRACE_OUT), so the
+# gate's own build and the byte-identical per-cycle trace are untouched. Verilator-only (needs
 # verilator_coverage); ~15 s.
 #
 # The floor is ADVISORY for now (report only). Once the baseline is agreed,
@@ -453,9 +454,9 @@ COV_DIR            ?= build/coverage
 COV_MIN            ?=
 VERILATOR_COVERAGE ?= verilator_coverage
 
-coverage:
+coverage: gen-vectors
 	rm -f dv/pyuvm/coverage.dat dv/pyuvm/cov_build/coverage.dat
-	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm RTL_COVERAGE=1 SIM=verilator
+	$(LOCAL_ENV) VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)" $(MAKE) -C dv/pyuvm RTL_COVERAGE=1 SIM=verilator
 	mkdir -p $(COV_DIR)
 	@if   [ -f dv/pyuvm/coverage.dat ];           then mv -f dv/pyuvm/coverage.dat           $(COV_DIR)/coverage.dat; \
 	 elif [ -f dv/pyuvm/cov_build/coverage.dat ]; then mv -f dv/pyuvm/cov_build/coverage.dat $(COV_DIR)/coverage.dat; \
