@@ -140,7 +140,7 @@ recipes.
 The swarm itself is the shared kit described in the block below; this repo's profile is `.claude/swarm.env`
 (envs: `pyuvm uvm b2b fcov trace-compare`; gate: `make check`; cross-check: `make trace-compare`; container batch
 `make metrics` over `METRICS_FLOWS` (incl. `uvm`, run with the image's UVM Verilator via `MAKE_OVERRIDES`; `uvm` is
-NOT_RUN outside the image), then `make trace-compare`, 6 GB floor via `MIN_MEM_MB`; `METRICS=yes` since 2026-12-04). Repo rules the agents
+NOT_RUN outside the image; `trace-compare` is in that list, so it is not re-run after), 6 GB floor via `MIN_MEM_MB`; `METRICS=yes` since 2026-12-04). Repo rules the agents
 must keep: `dv/uvm/sv/test/ucie2_roundtrip_test.sv` is the sacred per-cycle trace emitter - never edit its
 `run_phase` structurally; `rtl/ucie2_pipe7_pkg.sv` encodings are frozen; the `--binary` UVM build runs only in
 CI / the container - say where it ran. Railway builds `docker/Dockerfile.railway` (kit `railway.toml`; `.railway/railway.ts` mirrors it for the CLI); the kit entrypoint
