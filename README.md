@@ -1,5 +1,14 @@
 # ucie2-pipe7-bridge
 
+<!-- hardware-use-disclaimer -->
+> **Disclaimer: not for use in real hardware as is.** This repository is a design-verification
+> and research project. Its RTL, testbenches and models are based on UCIe 2.0 (UCIe Consortium), PCI Express (PCI-SIG) and the Intel PIPE 7.1 specification. It must not be used
+> in a real hardware project (silicon, FPGA or any shipping product) unless that project meets the
+> requirements of those standards: obtaining the specifications under their terms, and any
+> membership, licensing, compliance or conformance testing and certification the standards
+> bodies require. Passing the tests here does not establish compliance with any standard. The
+> material is provided as is, without warranty of any kind.
+
 RTL bridge from a **UCIe 2.0 FDI** (Flit-Aware Die-to-Die Interface,
 controller-facing) to a **PCIe PIPE 7.1 MAC-facing** interface, verified by two
 independently-authored, **cycle-accurate** testbenches (PyUVM-on-cocotb and
