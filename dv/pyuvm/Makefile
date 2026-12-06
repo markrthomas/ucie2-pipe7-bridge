@@ -51,6 +51,13 @@ endif
 ifneq ($(PW),)
     COMPILE_ARGS += -GPW=$(PW)
 endif
+# top-level parameter overrides for unit tests of one RTL block (e.g. make mac-ctrl-pclk)
+ifneq ($(PCLK_IS_PHY_INPUT),)
+    COMPILE_ARGS += -GPCLK_IS_PHY_INPUT=$(PCLK_IS_PHY_INPUT)
+endif
+ifneq ($(TIMEOUT_CYCLES),)
+    COMPILE_ARGS += -GTIMEOUT_CYCLES=$(TIMEOUT_CYCLES)
+endif
 
 # ---- Line-coverage build (Phase F increment 2) ------------------------------
 # INERT unless RTL_COVERAGE=1, so `make pyuvm`/`make fcov` build exactly as before.
@@ -102,6 +109,6 @@ endif
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
 clean::
-	rm -rf sim_build cov_build wave_build b2b_ucie_build b2b_pcie_build \
+	rm -rf sim_build cov_build wave_build mac_ctrl_pclk_build msgbus_framing_build b2b_ucie_build b2b_pcie_build \
 	       b2b_ucie_fd_build b2b_pcie_fd_build \
 	       build results.xml coverage.dat dump.vcd dump.fst __pycache__

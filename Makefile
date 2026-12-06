@@ -97,7 +97,7 @@ else
   SEED_RESOLVED := $(SEED)
 endif
 
-.PHONY: default help tools tools-check lint pyuvm fcov link-fsm is-os err-inject gen6 flit-cancel mgmt b2b b2b-ucie b2b-pcie b2b-ucie-fd b2b-pcie-fd \
+.PHONY: default help tools tools-check lint pyuvm fcov link-fsm is-os err-inject gen6 flit-cancel mgmt mac-ctrl-pclk msgbus-framing b2b b2b-ucie b2b-pcie b2b-ucie-fd b2b-pcie-fd \
         lint-b2b-uvm uvm-b2b lint-uvm uvm trace-compare trace-compare-b2b b2b-longburst coverage formal \
         lint-ci pyuvm-ci fcov-ci lint-uvm-ci coverage-ci gen-vectors \
         eda-playground eda-check waves wave wave-check wave-web \
@@ -132,6 +132,8 @@ help:
 	@echo "  make gen6          Gen6 end-to-end round-trip (PW=160, rate sw)  [local]"
 	@echo "  make flit-cancel   pl_flit_cancel: RX-overflow flit retraction    [local]"
 	@echo "  make mgmt          UCIe-2.0 management/sideband register access   [local]"
+	@echo "  make mac-ctrl-pclk MAC ctrl FSM unit test, PCLK-as-PHY-input mode    [local]"
+	@echo "  make msgbus-framing message-bus master M2P framing unit test        [local]"
 	@echo "  make b2b           back-to-back two-bridge configs (PyUVM)       [local]"
 	@echo "                     (b2b-ucie: UCIe==PCIe link==UCIe; b2b-pcie: PCIe==UCIe"
 	@echo "                      link==PCIe. Two ucie2_pipe7_bridge joined by a"
@@ -304,6 +306,27 @@ flit-cancel:
 mgmt:
 	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm MODULE=test_mgmt
 
+# ---- MAC control FSM, PCLK-as-PHY-input mode (unit test) ---------------------
+# The bridge ties pipe7_mac_ctrl_fsm's PCLK_IS_PHY_INPUT to 0, so its PCLK-input
+# rate/width handshake (PclkChangeOk -> PclkChangeAck -> PhyStatus, PIPE 7.1
+# sec. 8.4.1) and that wait's watchdog are never reached through the bridge. This
+# elaborates the FSM alone with PCLK_IS_PHY_INPUT=1 (TIMEOUT_CYCLES=16 so the
+# watchdog check is short). Control plane only, no trace; own build dir.
+MAC_CTRL_PCLK_ARGS = MODULE=test_mac_ctrl_pclk_input TOPLEVEL=pipe7_mac_ctrl_fsm \
+                     PCLK_IS_PHY_INPUT=1 TIMEOUT_CYCLES=16
+mac-ctrl-pclk:
+	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm $(MAC_CTRL_PCLK_ARGS) \
+	  SIM_BUILD=$(abspath dv/pyuvm/mac_ctrl_pclk_build)
+
+# ---- Message-bus master M2P framing (unit test) -------------------------------
+# Checks the M2P bytes pipe7_msgbus_master frames for read / uncommitted write /
+# committed write (opcode, address split, data) and how each completes. The
+# bridge-level tests issue these requests but never check the M2P bytes.
+MSGBUS_FRAMING_ARGS = MODULE=test_msgbus_framing TOPLEVEL=pipe7_msgbus_master
+msgbus-framing:
+	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm $(MSGBUS_FRAMING_ARGS) \
+	  SIM_BUILD=$(abspath dv/pyuvm/msgbus_framing_build)
+
 # ---- Back-to-back (B2B) two-bridge configs (PyUVM tier) ---------------------
 # Two ucie2_pipe7_bridge instances wired together by a dv/harness wrapper top,
 # driven through the shared stimulus vector (LEN/SEED/PROFILE apply). Cocotb needs
@@ -460,8 +483,10 @@ trace-compare-b2b:
 COV_DIR            ?= build/coverage
 COV_MIN            ?=
 VERILATOR_COVERAGE ?= verilator_coverage
+# points Verilator cannot count or reach, each with its reason (see the file header)
+COV_WAIVERS        ?= dv/coverage_waivers.txt
 COV_TESTS          ?= roundtrip fcov link_fsm is_os err_inject gen6 flit_cancel mgmt \
-                      b2b_ucie b2b_pcie b2b_ucie_fd b2b_pcie_fd
+                      mac_ctrl_pclk msgbus_framing b2b_ucie b2b_pcie b2b_ucie_fd b2b_pcie_fd
 
 # per-test make arguments: exactly what each test's own target passes (MODULE, TOPLEVEL, PW, ...)
 COV_ENV_roundtrip   = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
@@ -474,6 +499,8 @@ COV_ARGS_err_inject = MODULE=test_err_inject
 COV_ARGS_gen6       = MODULE=test_gen6 PW=160
 COV_ARGS_flit_cancel = MODULE=test_flit_cancel PW=160
 COV_ARGS_mgmt       = MODULE=test_mgmt
+COV_ARGS_mac_ctrl_pclk = $(MAC_CTRL_PCLK_ARGS)
+COV_ARGS_msgbus_framing = $(MSGBUS_FRAMING_ARGS)
 COV_ENV_b2b_ucie    = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
 COV_ARGS_b2b_ucie   = MODULE=test_b2b_ucie TOPLEVEL=b2b_ucie_pcie_ucie EXTRA_VERILOG=$(HARNESS)/b2b_ucie_pcie_ucie.sv
 COV_ENV_b2b_pcie    = VEC="$(VEC)" VEC_WORDS="$(VEC_WORDS)" RUN_PCLK="$(RUN_PCLK)"
@@ -491,7 +518,7 @@ coverage: gen-vectors
 	-$(LOCAL_ENV) $(VERILATOR_COVERAGE) --annotate $(COV_DIR)/annotated --annotate-min 1 \
 	  $(COV_DIR)/parts/*.dat
 	$(PYTHON) tools/coverage_report.py $$(for t in $(COV_TESTS); do [ -f $(COV_DIR)/parts/$$t.dat ] && echo $(COV_DIR)/parts/$$t.dat; done) \
-	  --rtl-dir $(RTL_DIR) --report $(COV_DIR)/coverage.txt \
+	  --rtl-dir $(RTL_DIR) --report $(COV_DIR)/coverage.txt --waivers $(COV_WAIVERS) \
 	  $(if $(COV_MIN),--min $(COV_MIN))
 
 # one instrumented test -> $(COV_DIR)/parts/<test>.dat (called by `coverage`; needs the shared vectors)

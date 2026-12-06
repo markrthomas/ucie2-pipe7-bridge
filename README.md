@@ -282,7 +282,8 @@ make coverage COV_MIN=80   # same, but fail below the floor (not enabled yet)
 
 `make coverage` re-runs **every directed PyUVM test that exercises the bridge RTL**
 (`COV_TESTS`: the round-trip, `fcov`, `link_fsm`, `is_os`, `err_inject`, `gen6`,
-`flit_cancel`, `mgmt` and the four B2B configs), each with exactly the stimulus and
+`flit_cancel`, `mgmt`, the two block unit tests `mac_ctrl_pclk` and
+`msgbus_framing`, and the four B2B configs), each with exactly the stimulus and
 parameters of its own target, in its own Verilator `--coverage-line` build dir
 (`dv/pyuvm/cov_build/<test>`, switched on only by `RTL_COVERAGE=1`) and its own
 trace dir (`TRACE_DIR`), so the gate's builds and per-cycle traces are untouched.
@@ -291,6 +292,26 @@ per-instance points are merged by `(file, line)` and a line counts as covered wh
 any test hit it; only `rtl/` sources count, and branch points are reported
 separately (never part of the `line=` number). The report also has a per-test
 table: lines each test hits, and how many no other test reaches.
+
+The two unit tests elaborate one RTL block on its own:
+- `make mac-ctrl-pclk`: `pipe7_mac_ctrl_fsm` with `PCLK_IS_PHY_INPUT=1`. The bridge
+  ties that parameter to 0, so the PCLK-input Rate/Width handshake (PclkChangeOk ->
+  PclkChangeAck -> PhyStatus) and its watchdog are only reachable this way.
+- `make msgbus-framing`: `pipe7_msgbus_master`, checking the M2P bytes (opcode,
+  address split, data) for read / uncommitted write / committed write. The
+  bridge-level tests issue those requests but never checked the bytes.
+
+Both were mutation-tested (a wrong PclkChangeAck / swapped write opcodes fail them)
+and run in CI (`uvm-verilator.yml`).
+
+**Waivers** (`dv/coverage_waivers.txt`, `--waivers`): points Verilator cannot count
+or that cannot be reached, each with its reason. A waived point is removed from both
+the covered and the total count, listed in the report, and the banner always shows
+the unwaived figure too. A waiver whose point is hit or no longer exists is reported
+(`[COV] WARNING`) and ignored. Today there are two: `pipe7_msgbus_master.sv:82-83`,
+the `if/else return` lines of the `cmd_of()` function. Verilator `--coverage-line`
+never increments points on such lines (reproduced standalone with 5.048), and
+`cmd_of()` is checked functionally by `make msgbus-framing`.
 
 A test that fails under coverage fails `make coverage`. A test whose Python module
 is missing (`fcov` needs `cocotb_coverage`) prints `[COV] NOT RUN: ...` and is left
@@ -303,17 +324,16 @@ It is **additive and outside the gate** — it is not run by `lint`/`pyuvm`/`fco
 (after `trace-compare`, `continue-on-error: true`), so it can never perturb the
 byte-identical cross-check.
 
-Measured baseline (2026-12-05, all 12 tests, Verilator 5.048, cocotb 1.9.2):
-**`[COV] line=94.7%` (72/76 RTL lines)** and **`[COV] branch=94.2%` (49/52)**.
-The round-trip alone reaches 56.6%; `mgmt` (10 lines) and `fcov` (7) add lines
-nothing else reaches. Still uncovered: `pipe7_mac_ctrl_fsm.sv:158-159` and
-`pipe7_msgbus_master.sv:82-83`. Only the `line=` number is ever gateable
-(`COV_MIN`); the `branch=` banner is informational and is what Phase G increment 1
-records as `coverage_branch_pct`. The floor is **advisory (report only)** for
-now; a `>= NN%` gate is set via `COV_MIN` once the baseline is agreed —
-deliberately *not* enabled in this change. In GitHub CI the `uvm-verilator` job
-installs cocotb 2.x without `cocotb_coverage`, so there `fcov` is NOT RUN and the
-figure excludes its lines.
+Measured baseline (2026-12-05, all 14 tests, Verilator 5.048, cocotb 1.9.2):
+**`[COV] line=100.0% (74/74 RTL lines; 2 waived, unwaived 74/76 = 97.4%)`** and
+**`[COV] branch=100.0% (52/52)`**. The round-trip alone reaches 56.6%; `mgmt`
+(10 lines) and `mac_ctrl_pclk` (2) add lines nothing else reaches. Only the
+`line=` number is ever gateable (`COV_MIN`); the `branch=` banner is informational
+and is what Phase G increment 1 records as `coverage_branch_pct`. The floor is
+**advisory (report only)**; a `>= NN%` gate is set via `COV_MIN` once agreed —
+deliberately *not* enabled. In GitHub CI the `uvm-verilator` job installs cocotb
+2.x without `cocotb_coverage`, so there `fcov` is NOT RUN and the figure excludes
+its lines (fcov reaches no line on its own any more, so it should match).
 
 > If a cocotb build here dies with `ModuleNotFoundError: No module named
 > 'encodings'`, that is a host quirk unrelated to this repo: cocotb exports
