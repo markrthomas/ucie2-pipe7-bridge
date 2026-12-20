@@ -31,22 +31,24 @@ CI_TARGET="${CI_TARGET:-ci}"
 read -r -a overrides <<< "${MAKE_OVERRIDES:-}"
 
 # Build parallelism.  DV Makefiles often default to `JOBS ?= $(nproc)`, and in a container nproc reports the
-# HOST's cores while the memory limit is a few GB: a UVM / Verilator build then runs that many g++ jobs at once
-# and the container thrashes or is killed.  Unless JOBS is set, derive it from the cgroup memory limit
-# (about 3 GB per job), capped by the visible cores.
+# HOST's cores while the CPU quota and memory limit are much smaller: a UVM / Verilator build then runs that many
+# g++ jobs at once and the container thrashes or is OOM-killed (a verilated-UVM g++ peaks at ~2.5 GB).  Unless
+# JOBS is set, take it from tools/build_jobs.sh = min(cgroup CPU quota | nproc, memory / 3 GB), at least 1.
 mem_limit() { cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo max; }
 if [ -z "${JOBS:-}" ]; then
   cores="$(nproc 2>/dev/null || echo 4)"
   lim="$(mem_limit)"
-  if [ "$lim" != "max" ] && [ "$lim" -lt 1099511627776 ] 2>/dev/null; then
+  if [ -x tools/build_jobs.sh ]; then
+    jobs="$(tools/build_jobs.sh 2>/dev/null || echo 1)"
+  elif [ "$lim" != "max" ] && [ "$lim" -lt 1099511627776 ] 2>/dev/null; then   # pre-v0.8 fallback
     jobs=$(( lim / 1073741824 / 3 ))
   else
     jobs=4                                   # no (usable) memory limit visible
   fi
-  [ "$jobs" -lt 1 ] && jobs=1
+  [ "$jobs" -lt 1 ] 2>/dev/null && jobs=1
   [ "$jobs" -gt "$cores" ] && jobs="$cores"
   export JOBS="$jobs"
-  echo "entrypoint: JOBS=$JOBS (cores=$cores, memory limit=$lim; set JOBS to override)"
+  echo "entrypoint: JOBS=$JOBS (nproc=$cores, cpu.max=$(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo none), memory limit=$lim; set JOBS to override)"
 fi
 
 preflight() {   # preflight <targets...>: fail fast before a RAM-heavy build that would only be OOM-killed minutes in
