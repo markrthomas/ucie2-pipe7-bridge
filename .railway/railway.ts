@@ -1,43 +1,40 @@
-import { defineRailway, preserve, project, service } from "railway/iac";
+import { defineRailway, github, project, service } from "railway/iac";
 
-// Railway Infrastructure as Code — https://docs.railway.com/infrastructure-as-code
-//
-// This project is a hardware DV gate, not a web service: it has no listening
-// port. The container's ENTRYPOINT (docker/entrypoint.sh) runs `make uvm`
-// (gen-vectors + lint + the SV UVM --binary build+run under from-source
-// Verilator, UVM_ERROR-gated) -- the same seeded-random gate CI runs -- and exits
-// with the gate's status (0 = green). Run it as a one-off / batch job, not an
-// always-on service.
+// Railway Infrastructure as Code for a DV repo: replaces railway.toml (Config as Code stops being read 2027-01-01).
+// Apply from the repo root with the Railway CLI: `railway config plan`, review, then `railway config apply`.
+// Names must match the project/service as Railway shows them: confirm with `railway config pull --json` before
+// `railway config plan` (dv-swarm-kit docs/railway-iac.md).  No swarm service in this repo yet - add one from the
+// kit template (templates/railway.ts) when it gets one.
+
+const REPO = "markrthomas/ucie2-pipe7-bridge";
+const GB = 1024 ** 3;
+
+// Shared by every service: run-to-completion jobs on the prebuilt toolchain image (docker/Dockerfile.railway
+// starts FROM CI's ghcr.io/.../dv-tools:tools-main), never restarted, 8 vCPU / 8 GB.
+const batchDeploy = {
+  restartPolicyType: "NEVER" as const,
+  limitOverride: { containers: { cpu: 8, memoryBytes: 8 * GB } },
+};
+
+// Debug switches read by docker/entrypoint.sh, set as Railway variables (IaC leaves variables alone):
+//   KEEP_ALIVE=1  -> run the batch, then hold the container open for `railway ssh`;
+//   DEBUG_SHELL=1 -> skip the batch and hold a shell open.  Leave both unset for a normal run.
 
 export default defineRailway(() => {
-  const uvm = service("ucie2-pipe7-uvm", {
-    // Root Dockerfile (Verilator from source) is auto-detected as the builder.
-    replicas: 1,
-
-    // Batch job: a run-to-completion gate that exits 0 must NOT be restarted (a
-    // normal service that exits 0 is flagged "crashed"). Do NOT set a start
-    // command — it would bypass the entrypoint that injects the bundled-Verilator
-    // overrides and the memory preflight.
-    restartPolicyType: "NEVER",
-
-    // Keep any Railway-level BUILD_JOBS override without writing it into source
-    // (the Dockerfile already bakes ENV BUILD_JOBS=1).
-    //
-    // KEEP_ALIVE / DEBUG_SHELL are debug switches read by docker/entrypoint.sh:
-    //   KEEP_ALIVE=1  -> run the gate, then hold the container open so you can
-    //                    `railway ssh` in to inspect artifacts / re-run tiers.
-    //   DEBUG_SHELL=1 -> skip the gate and hold a shell open for `railway ssh`.
-    // Set either in the Railway dashboard (Variables) or `railway variables set`,
-    // then attach with `railway ssh`. preserve() keeps a dashboard value without
-    // hardcoding it here. Leave both unset for a normal run-to-completion gate.
-    env: {
-      BUILD_JOBS: preserve(),
-      KEEP_ALIVE: preserve(),
-      DEBUG_SHELL: preserve(),
+  // Batch: `make ci` + metrics, published to the metrics-data branch.  Auto-deploys on non-docs pushes to main.
+  const batch = service("ucie2-pipe7-uvm", {
+    source: github(REPO, { branch: "main" }),
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "docker/Dockerfile.railway",
+      watchPatterns: ["**", "!**/*.md", "!docs/**", "!doc/**", "!.github/**", "!LICENSE*"],
     },
+    deploy: { ...batchDeploy, startCommand: "docker/entrypoint.sh ci" },
   });
 
   return project("ucie2-pipe7-bridge", {
-    resources: [uvm],
+    resources: [batch],
+    // Variables (tokens, WITH_CLAUDE) stay in Railway: IaC neither reads nor writes them.
+    variables: { managed: false },
   });
 });
