@@ -143,7 +143,7 @@ The swarm itself is the shared kit described in the block below; this repo's pro
 NOT_RUN outside the image; `trace-compare` is in that list, so it is not re-run after), 6 GB floor via `MIN_MEM_MB`; `METRICS=yes` since 2026-12-04). Repo rules the agents
 must keep: `dv/uvm/sv/test/ucie2_roundtrip_test.sv` is the sacred per-cycle trace emitter - never edit its
 `run_phase` structurally; `rtl/ucie2_pipe7_pkg.sv` encodings are frozen; the `--binary` UVM build runs only in
-CI / the container - say where it ran. Railway builds `docker/Dockerfile.railway` (kit `railway.toml`; `.railway/railway.ts` mirrors it for the CLI); the kit entrypoint
+CI / the container - say where it ran. Railway builds `docker/Dockerfile.railway` (kit `railway.toml` until 2027-01-01; `.railway/railway.ts` is the IaC replacement - apply it with `railway config plan`/`apply`, dv-swarm-kit `docs/railway-iac.md`); the kit entrypoint
 keeps `KEEP_ALIVE` / `DEBUG_SHELL` / `shell` for `docker/shell.sh` and `docker/remote.sh`. No random regression yet:
 `RR_STATUS=bootstrap`.
 
