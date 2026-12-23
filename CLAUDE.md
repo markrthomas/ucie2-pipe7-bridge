@@ -38,7 +38,7 @@ Phase I and `docs/phase_i_design_completion.md`. New to the whole env: `docs/TUT
   `--binary` build OOMs an ~8 GB / WSL ~5.7 GB box). Full UVM compile+run happens
   in **CI and the Railway container**. The **PyUVM tier does run locally**.
 - **Railway** = a run-to-completion batch job (no listening port): `Dockerfile` +
-  `.railway/railway.ts` with `restartPolicyType: "NEVER"`.
+  restart policy `NEVER` (service `ucie2-pipe7-bridge` in dv-swarm-kit's `.railway/railway.ts`).
 - **GitHub** origin with a **Codespaces devcontainer + prebuild** carrying all
   tools.
 
@@ -143,7 +143,7 @@ The swarm itself is the shared kit described in the block below; this repo's pro
 NOT_RUN outside the image; `trace-compare` is in that list, so it is not re-run after), 6 GB floor via `MIN_MEM_MB`; `METRICS=yes` since 2026-12-04). Repo rules the agents
 must keep: `dv/uvm/sv/test/ucie2_roundtrip_test.sv` is the sacred per-cycle trace emitter - never edit its
 `run_phase` structurally; `rtl/ucie2_pipe7_pkg.sv` encodings are frozen; the `--binary` UVM build runs only in
-CI / the container - say where it ran. Railway builds `docker/Dockerfile.railway` (kit `railway.toml` until 2027-01-01; `.railway/railway.ts` is the IaC replacement - apply it with `railway config plan`/`apply`, dv-swarm-kit `docs/railway-iac.md`); the kit entrypoint
+CI / the container - say where it ran. Railway builds `docker/Dockerfile.railway` (settings: dv-swarm-kit's `.railway/railway.ts`, the one IaC file for the `GitHub-Container-Runs` project - never a per-repo `.railway/railway.ts`); the kit entrypoint
 keeps `KEEP_ALIVE` / `DEBUG_SHELL` / `shell` for `docker/shell.sh` and `docker/remote.sh`. No random regression yet:
 `RR_STATUS=bootstrap`.
 

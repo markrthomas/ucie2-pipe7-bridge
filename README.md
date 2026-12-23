@@ -652,7 +652,7 @@ the image and caches warm.
 
 ## Railway
 
-`.railway/railway.ts` runs the SV UVM gate as a batch job (no listening port).
+The `ucie2-pipe7-bridge` Railway service (defined in dv-swarm-kit's `.railway/railway.ts`) runs the batch job (no listening port).
 See `.railway/README.md`.
 
 ## Run `make uvm` remotely (offload the heavy build)
