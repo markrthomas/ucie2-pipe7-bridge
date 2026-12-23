@@ -1,6 +1,8 @@
 # Railway configuration
 
-This project defines its Railway infrastructure in code: `.railway/railway.ts`.
+This repo's Railway service, `ucie2-pipe7-bridge` in the `GitHub-Container-Runs` project, is defined in
+**dv-swarm-kit's `.railway/railway.ts`**, the one Infrastructure-as-Code file for the whole project. This
+directory keeps only these notes; never add a `railway.ts` here, because applied it would drop the other repos' services.
 
 It runs the repo's batch as a **run-to-completion job** (no listening port): `docker/Dockerfile.railway` (CI's
 prebuilt `dv-tools:tools-main` toolchain + the repo, so Railway never compiles Verilator) and
@@ -61,7 +63,7 @@ railway up                            # (re)deploy with the variable set
 railway ssh                           # attach — same as: make shell SHELL_ARGS=railway
 ```
 
-`KEEP_ALIVE` / `DEBUG_SHELL` are declared in `railway.ts` (`preserve()`) and read by
+`KEEP_ALIVE` / `DEBUG_SHELL` are Railway variables (IaC leaves variables alone), read by
 `docker/entrypoint.sh`. Inside, the toolchain is ready (`VERILATOR`/`UVM_HOME` set):
 `cd /work && make lint-uvm` (or the full `make uvm`). Unset the variable and redeploy
 to return to a normal run-to-completion gate.
