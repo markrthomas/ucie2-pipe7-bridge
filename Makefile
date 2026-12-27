@@ -201,7 +201,7 @@ help:
 	@echo "  make shell         open a terminal into a running container       [Codespaces/Railway/Docker]"
 	@echo "                     (auto-detects railway->docker->local; override with"
 	@echo "                      SHELL_ARGS=\"docker <name>\" or \"railway <svc>\";"
-	@echo "                      Railway needs a KEEP_ALIVE=1 deploy — see .railway/railway.ts)"
+	@echo "                      Railway needs a KEEP_ALIVE=1 deploy — see .railway/README.md)"
 	@echo "  make uvm-shell     run the UVM image locally, drop into a shell    [Docker]"
 	@echo "  make uvm-remote    run 'make uvm' remotely + stream it        [dry-run; APPLY=1]"
 	@echo "                     (laptop can't fit the --binary build; a remote runner can."
@@ -729,7 +729,7 @@ SWARM_ENV   ?=
 # railway -> docker -> the current environment; override with
 # SHELL_ARGS="docker <name>" or "railway <svc>"). `uvm-shell` runs the UVM image
 # locally and drops straight into a shell. On Railway the gate is a batch job, so
-# deploy with KEEP_ALIVE=1 (see .railway/railway.ts) to keep the container up for
+# deploy with KEEP_ALIVE=1 (see .railway/README.md) to keep the container up for
 # `railway ssh`. Off-gate dev convenience; logic in docker/shell.sh + entrypoint.sh.
 .PHONY: shell uvm-shell
 SHELL_ARGS ?=

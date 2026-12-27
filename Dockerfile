@@ -10,7 +10,7 @@
 #   Build:  docker build -t ucie2-pipe7-uvm .
 #   Run  :  docker run --rm ucie2-pipe7-uvm            # full UVM gate
 #           docker run --rm ucie2-pipe7-uvm verilator --version
-#   Railway: batch / run-to-completion job (see .railway/railway.ts).
+#   Railway: batch / run-to-completion job (service ucie2-pipe7-bridge in dv-swarm-kit's .railway/railway.ts).
 # -----------------------------------------------------------------------------
 
 # ---- Stage 1: build UVM-capable Verilator from source -----------------------
