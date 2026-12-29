@@ -1,0 +1,4 @@
+[
+  {"id": "seed-baseline-1", "seed": 1, "config": "len=40", "status": "fixed", "fixed": true,
+   "note": "baseline seed kept as a replay smoke test; also the first seed that exposed the egress data-bit mutation"}
+]
