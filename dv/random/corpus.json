@@ -1,4 +1,7 @@
 [
-  {"id": "seed-baseline-1", "seed": 1, "config": "len=40", "status": "fixed", "fixed": true,
-   "note": "baseline seed kept as a replay smoke test; also the first seed that exposed the egress data-bit mutation"}
+  {"id": "seed-baseline-1", "seed": 1, "config": "len=40", "status": "fixed", "fixed": true, "note": "baseline seed kept as a replay smoke test; also the first seed that exposed the egress data-bit mutation"},
+  {"id": "b1-tail-1", "seed": 7, "config": "len=1", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): one block: tail-only burst, a single zero-padded word"},
+  {"id": "b1-tail-2", "seed": 5, "config": "len=7", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): the README B1 case: 7 driven -> 6 recovered before the flush"},
+  {"id": "b1-tail-3", "seed": 13, "config": "len=13", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): one full 8-block group + a 5-block tail"},
+  {"id": "b1-tail-4", "seed": 39, "config": "len=39", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): longest partial length the sweep draws"}
 ]

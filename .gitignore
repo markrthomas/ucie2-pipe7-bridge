@@ -63,3 +63,5 @@ NOTES
 /metrics/_capture/
 /.railway-import/
 /metrics/__pycache__/
+dv/pyuvm/*_build/
+dv/random/build/

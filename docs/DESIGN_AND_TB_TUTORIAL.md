@@ -208,10 +208,13 @@ rd_error`) alongside the 129-bit data — unused on TX, but the same primitive u
 it on RX for flit-cancel (see §6).
 
 **`pipe7_mac_datapath_ra`** (pclk) — the rate-aware wrapper. A small **data-phase
-FSM** (`DP_IDLE/DP_DATA`, 2-cycle drain) gates the datapath: it enters `DP_DATA`
+FSM** (`DP_IDLE/DP_DATA/DP_FLUSH/DP_TAIL`, 2-cycle drain) gates the datapath: it enters `DP_DATA`
 only when data is enabled **and** `power_down == PD_P0`, and it **owns TxElecIdle**
-(`tx_elec_idle = active ? 0 : 0xF`, and `in_data_phase = active`) so TxDataValid can
-never be asserted while the link is electrically idle. It instantiates all three
+(`tx_elec_idle = active ? 0 : 0xF`, `active = state != DP_IDLE`, and `in_data_phase = active`) so TxDataValid can
+never be asserted while the link is electrically idle. **End-of-burst flush** (2026-12-29): if a Gen5 burst ends
+with a partial word still in the framer, the drain goes `DP_FLUSH` (the framer emits the tail, zero-padded) then
+`DP_TAIL` (drain, no new blocks) before `DP_IDLE`, so the next burst always starts after Electrical Idle. Bursts
+that end on a word boundary never enter `DP_FLUSH`. It instantiates all three
 engines and muxes them by rate, **gating each engine's RX valid by its mode** so the
 idle engine can never mis-lock.
 
@@ -219,7 +222,9 @@ idle engine can never mis-lock.
 block as `{payload, sync}` where `sync = pl_is_os ? SYNC_HDR_OS : SYNC_HDR_DATA`
 (so `is_os` becomes the sync header), accumulates blocks, and emits one
 `PIPE_WIDTH`-bit word, **LSB-first**, whenever at least `PIPE_WIDTH` bits are
-buffered. It accepts up to 2 blocks/clk; `pl_acc` reports how many it took.
+buffered. It accepts up to 2 blocks/clk; `pl_acc` reports how many it took. On
+`flush` it emits a residue of fewer than `PIPE_WIDTH` bits as one zero-padded word;
+`residue` tells the datapath FSM one is pending.
 
 **`pipe7_gen6_datapath`** (Gen6). A registered **raw pass-through** — *no* block
 coding, *no* sync header, *no* alignment. Gen6 PIPE already carries encoded data;
@@ -247,7 +252,9 @@ flowchart LR
 `OS`) with single-bit slip: a legal header → emit `pl_data/pl_is_os`, set
 `block_locked`, recover up to 2 blocks/clk; an illegal header while locked →
 `sync_error`, drop lock, slip one bit and retry. An accumulator-overflow flush
-(unreachable on an aligned stream) also raises `sync_error`.
+(unreachable on an aligned stream) also raises `sync_error`. While **RxElecIdle**
+is high and no word arrives (`discard`), it drops any sub-block residue: the far
+end's end-of-burst padding, so the next burst starts aligned (lock is kept).
 
 **`pipe7_rx_burst_fifo`** (pclk). A small (depth-4) skid FIFO that absorbs the
 deframer's bursts: the deframer can hand over 0, 1, **or 2** blocks in one PCLK, but

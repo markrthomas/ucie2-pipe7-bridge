@@ -102,6 +102,9 @@ jobs:
       - name: Message-bus master M2P framing unit test (make msgbus-framing)
         run: make msgbus-framing
 
+      - name: Gen5 end-of-burst flush + RxElecIdle discard unit test (make flush-tail)
+        run: make flush-tail
+
       - name: Cycle-accurate cross-check (PyUVM trace == UVM trace)
         run: make trace-compare
 

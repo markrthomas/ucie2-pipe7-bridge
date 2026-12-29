@@ -630,6 +630,13 @@ endmodule
  * that rate (rx_valid is gated by the mode) so the inactive deframer never mis-locks on the
  * other mode's data. Width/RxWidth are carried for observation; runtime sub-width (using only
  * the low bits) is a later refinement -- the datapath runs at the physical PIPE_WIDTH here.
+ *
+ * End-of-burst flush (2026-12-29, owner decision): when a Gen5 burst ends (data_enable low and no
+ * TxData word for the usual drain time) with a partial word still in the framer, the FSM goes
+ * DP_FLUSH (one cycle: the framer emits the zero-padded tail word) then DP_TAIL (drains that word,
+ * accepting no new blocks) before DP_IDLE, so the next burst always follows Electrical Idle and
+ * the far end's RX drops the padding on RxElecIdle (`rx_elec_idle` -> deframer `discard`). A burst
+ * that ends on a word boundary never enters DP_FLUSH: its timing is unchanged.
  */
 module pipe7_mac_datapath_ra
     import ucie2_pipe7_pkg::*;
@@ -666,6 +673,7 @@ module pipe7_mac_datapath_ra
     // ---- PIPE MAC Rx ----
     input  logic [PIPE_WIDTH-1:0]    rx_data,
     input  logic                     rx_valid,
+    input  logic                     rx_elec_idle,   // RxElecIdle: Gen5 RX drops its sub-block residue
 
     // ---- Gen5 recovered blocks out (up to two/PCLK) ----
     output logic [1:0]               g5_rx_cnt,
@@ -688,10 +696,12 @@ module pipe7_mac_datapath_ra
     wire is_gen6 = (rate == RATE_GEN6);
 
     // ---------------- Data-phase FSM (owns TxElecIdle) ----------------
-    typedef enum logic {DP_IDLE, DP_DATA} dp_e;
+    typedef enum logic [1:0] {DP_IDLE, DP_DATA, DP_FLUSH, DP_TAIL} dp_e;
     dp_e        state;
     logic [1:0] drain_cnt;
-    wire        active = (state == DP_DATA);
+    wire        active = (state != DP_IDLE);     // TX line driven (EI deasserted)
+    wire        g5_flush = (state == DP_FLUSH);
+    logic       g5_residue;
 
     assign tx_elec_idle  = active ? 4'h0 : 4'hF;
     assign in_data_phase = active;
@@ -701,18 +711,20 @@ module pipe7_mac_datapath_ra
     logic [PIPE_WIDTH-1:0] g5_tx_data;
     logic                  g5_tx_valid;
 
-    assign g5_cnt_gated = (active && !is_gen6) ? g5_pl_cnt : 2'd0;
+    // New blocks only in DP_DATA: once a burst is being flushed it ends at Electrical Idle.
+    assign g5_cnt_gated = ((state == DP_DATA) && !is_gen6) ? g5_pl_cnt : 2'd0;
 
     pipe7_tx_framer_gb #(.PIPE_WIDTH(PIPE_WIDTH)) framer (
         .clk, .reset_n,
         .pl_cnt(g5_cnt_gated), .pl_data0(g5_pl_data0), .pl_is_os0(g5_pl_is_os0),
         .pl_data1(g5_pl_data1), .pl_is_os1(g5_pl_is_os1), .pl_acc(g5_pl_acc),
+        .flush(g5_flush), .residue(g5_residue),
         .tx_data(g5_tx_data), .tx_data_valid(g5_tx_valid)
     );
 
     pipe7_rx_deframer_gb #(.PIPE_WIDTH(PIPE_WIDTH)) deframer (
         .clk, .reset_n,
-        .rx_data(rx_data), .rx_valid(rx_valid && !is_gen6),
+        .rx_data(rx_data), .rx_valid(rx_valid && !is_gen6), .discard(rx_elec_idle),
         .pl_cnt(g5_rx_cnt), .pl_data0(g5_rx_data0), .pl_is_os0(g5_rx_os0),
         .pl_data1(g5_rx_data1), .pl_is_os1(g5_rx_os1),
         .block_locked(block_locked), .sync_error(sync_error)
@@ -751,13 +763,29 @@ module pipe7_mac_datapath_ra
                 end
                 DP_DATA: begin
                     if (!data_enable && !tx_data_valid) begin
+                        if (drain_cnt >= 2'd2) begin
+                            // A partial Gen5 word left in the framer: flush it before going idle.
+                            state     <= (g5_residue && !is_gen6) ? DP_FLUSH : DP_IDLE;
+                            drain_cnt <= 2'd0;
+                        end else
+                            drain_cnt <= drain_cnt + 2'd1;
+                    end else begin
+                        drain_cnt <= 2'd0;
+                    end
+                end
+                DP_FLUSH: begin                  // framer emits the zero-padded tail word now
+                    state     <= DP_TAIL;
+                    drain_cnt <= 2'd0;
+                end
+                DP_TAIL: begin                   // drain it; no new blocks until after EI
+                    if (!tx_data_valid) begin
                         if (drain_cnt >= 2'd2) begin state <= DP_IDLE; drain_cnt <= 2'd0; end
                         else                        drain_cnt <= drain_cnt + 2'd1;
                     end else begin
                         drain_cnt <= 2'd0;
                     end
                 end
-                // coverage: unreachable defensive default (both states enumerated)
+                // coverage: unreachable defensive default (all states enumerated)
                 /* verilator coverage_off */ default: state <= DP_IDLE; /* verilator coverage_on */
             endcase
         end
@@ -1121,6 +1149,10 @@ endmodule
  * a 160-bit word (which can span parts of two blocks) never lets the accumulator overflow.
  * Block alignment is the sync-header hunt with single-bit slip (as pipe7_rx_deframer); up to two
  * legal blocks are extracted per cycle. Inverse bit order of pipe7_tx_framer_gb.
+ *
+ * `discard` (RxElecIdle from the PHY): while the line is electrically idle and no word arrives,
+ * any sub-block residue -- the zero padding of the far end's end-of-burst flush -- is dropped,
+ * so the next burst starts block-aligned from an empty accumulator. Block lock is kept.
  */
 module pipe7_rx_deframer_gb
     import ucie2_pipe7_pkg::*;
@@ -1132,6 +1164,7 @@ module pipe7_rx_deframer_gb
 
     input  logic [PIPE_WIDTH-1:0]    rx_data,
     input  logic                     rx_valid,
+    input  logic                     discard,      // RxElecIdle: drop the sub-block residue
 
     // Up to two block payloads recovered per cycle.
     output logic [1:0]               pl_cnt,
@@ -1169,8 +1202,10 @@ module pipe7_rx_deframer_gb
         // drained per cycle), so it never fires on legal data.
         flush = (rfill + PIPE_WIDTH) > RACC_W;
 
-        // Append this cycle's word (if valid), unless flushing.
+        // Append this cycle's word (if valid), unless flushing. On an idle line (discard, no word)
+        // drop the residue: it can only be the far end's end-of-burst padding.
         if (flush)          begin a_base = '0;                        f_base = 0;                  end
+        else if (discard && !rx_valid) begin a_base = '0;             f_base = 0;                  end
         else if (rx_valid)  begin a_base = racc | (rx_ext << rfill);  f_base = rfill + PIPE_WIDTH; end
         else                begin a_base = racc;                      f_base = rfill;             end
 
@@ -1252,6 +1287,14 @@ endmodule
  * Interface: the controller offers pl_cnt (0/1/2) blocks each cycle on {pl_data0,pl_is_os0} and
  * {pl_data1,pl_is_os1}; pl_acc reports how many were accepted (limited by accumulator room).
  * Bit order matches pipe7_tx_framer: block = {payload, sync[1:0]}, LSB-first onto TxData.
+ *
+ * End-of-burst flush (owner decision 2026-12-29, dv/random README B1): a word is normally emitted
+ * only once >= PIPE_WIDTH bits are buffered, so a burst whose bit count is not a multiple of
+ * PIPE_WIDTH (e.g. 7 blocks at PW=80) would leave its tail stuck in the accumulator and prepend it
+ * to the next burst. `flush` (pulsed by the datapath's end-of-burst FSM, never with pl_cnt != 0)
+ * emits the residual < PIPE_WIDTH bits as one final word, zero-padded above the residue, and
+ * empties the accumulator. `residue` reports that a partial word is pending. With no residue a
+ * flush is a no-op, so bursts that end on a word boundary are cycle-identical to before.
  */
 module pipe7_tx_framer_gb
     import ucie2_pipe7_pkg::*;
@@ -1268,6 +1311,10 @@ module pipe7_tx_framer_gb
     input  logic [BLOCK_PAYLOAD-1:0] pl_data1,
     input  logic                     pl_is_os1,
     output logic [1:0]               pl_acc,      // number accepted this cycle
+
+    // End-of-burst flush of a partial (< PIPE_WIDTH) tail, zero-padded.
+    input  logic                     flush,
+    output logic                     residue,
 
     output logic [PIPE_WIDTH-1:0]    tx_data,
     output logic                     tx_data_valid
@@ -1288,10 +1335,12 @@ module pipe7_tx_framer_gb
     logic             emit;
 
     always_comb begin
-        // Emit one word if we have >= PIPE_WIDTH bits.
-        emit = (fill >= PIPE_WIDTH);
-        if (emit) begin acc_e = acc >> PIPE_WIDTH; fill_e = fill - PIPE_WIDTH; end
-        else      begin acc_e = acc;               fill_e = fill;             end
+        // Emit one word if we have >= PIPE_WIDTH bits, or flush a partial tail: the bits above
+        // `fill` are already zero, so acc[PIPE_WIDTH-1:0] is the zero-padded tail word.
+        emit = (fill >= PIPE_WIDTH) || (flush && (fill != 0));
+        if (emit && (fill >= PIPE_WIDTH)) begin acc_e = acc >> PIPE_WIDTH; fill_e = fill - PIPE_WIDTH; end
+        else if (emit)                    begin acc_e = '0;                fill_e = 0;                  end
+        else                              begin acc_e = acc;               fill_e = fill;               end
 
         // How many whole blocks fit (0/1/2), capped by what's offered.
         room = ACC_W - fill_e;
@@ -1308,6 +1357,8 @@ module pipe7_tx_framer_gb
         if (take >= 2) begin n_acc = n_acc | (blk1 << n_fill); n_fill = n_fill + BLOCK_BITS; end
         pl_acc = take[1:0];
     end
+
+    assign residue = (fill != 0);
 
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
@@ -2098,7 +2149,7 @@ module ucie2_pipe7_bridge
     .g5_pl_data1('0), .g5_pl_is_os1(1'b0), .g5_pl_acc,
     .g6_pl_valid(txc_rd_valid), .g6_pl_data(PW'(txc_rd_data[BLOCK_PAYLOAD-1:0])), .g6_pl_ready(g6_pl_ready),
     .tx_data, .tx_data_valid, .tx_elec_idle(dp_tx_elec_idle),
-    .rx_data, .rx_valid,
+    .rx_data, .rx_valid, .rx_elec_idle,
     .g5_rx_cnt, .g5_rx_data0, .g5_rx_os0, .g5_rx_data1, .g5_rx_os1,
     .g6_rx_valid, .g6_rx_data,
     .block_locked, .sync_error, .in_data_phase, .pam4_cfg_out(pam4_cfg_nc)
@@ -2162,10 +2213,11 @@ module ucie2_pipe7_bridge
     .pl_data, .pl_valid, .pl_is_os, .pl_flit_cancel
   );
 
-  // Intentionally unused: PIPE RxStatus/RxElecIdle (handling is future work).
+  // Intentionally unused: PIPE RxStatus (handling is future work). RxElecIdle now drives the
+  // Gen5 deframer's end-of-burst residue discard (datapath `rx_elec_idle`).
   // The recovered block's is_os bit is now forwarded to FDI RX via pl_is_os (I2).
   /* verilator lint_off UNUSEDSIGNAL */
-  wire _unused = (|rx_status) | rx_elec_idle;
+  wire _unused = (|rx_status);
   /* verilator lint_on UNUSEDSIGNAL */
 
 endmodule : ucie2_pipe7_bridge

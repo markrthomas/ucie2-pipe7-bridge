@@ -27,12 +27,13 @@ TIMEOUT = int(os.environ.get("RR_JOB_TIMEOUT", "300"))
 
 
 def cfg_for(seed):
-    """Knob set derived deterministically from the seed: flit count, a multiple of 8 (8..40).
+    """Knob set derived deterministically from the seed: flit count 1..40.
 
-    The shared framing model (and the DUT, which the 3-way scoreboard agrees with) withholds the trailing flits of
-    a partial 8-flit gearbox group (no flush), so any LEN % 8 != 0 'fails' by construction -- see README B1."""
+    Any length, including partial 8-block gearbox groups (LEN % 8 != 0): the framer flushes the tail as a
+    zero-padded word at the end of the burst (README B1, landed 2026-12-29). Before B1 this was 8 * randint(1, 5),
+    so a seed now maps to a different length; corpus entries pin their own `config`."""
     rng = random.Random(seed ^ 0x5EED)
-    return {"len": 8 * rng.randint(1, 5)}
+    return {"len": rng.randint(1, 40)}
 
 
 def cfg_str(c):

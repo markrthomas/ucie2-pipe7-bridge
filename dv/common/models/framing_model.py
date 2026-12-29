@@ -10,8 +10,10 @@ pipe7_tx_framer.sv):
     block[129:2] = 128-bit payload
     the bitstream is LSB-first; a PIPE word's bit 0 is the oldest bit emitted.
 
-The framer emits a width-bit word only once >= width bits have accumulated (matching the RTL's
-`tx_data_valid <= (fill >= PIPE_WIDTH)`), so trailing < width bits are not emitted.
+The framer emits a width-bit word once >= width bits have accumulated (matching the RTL's
+`fill >= PIPE_WIDTH` emit). At the end of a burst the RTL flushes any trailing < width bits as one
+final word, zero-padded above the residue (2026-12-29, end-of-burst flush; `flush=False` gives the
+old no-flush stream).
 """
 
 SYNC_DATA = 0b10   # PCIe 128b/130b data block
@@ -26,10 +28,12 @@ def build_block(data128: int, is_os: bool) -> int:
     return ((data128 & ((1 << BLOCK_PAYLOAD) - 1)) << 2) | sync
 
 
-def frame_stream(payloads, width: int):
+def frame_stream(payloads, width: int, flush: bool = True):
     """Serialize (data, is_os) payloads into a list of width-bit PIPE words (LSB-first).
 
-    Matches the RTL framer: a word is produced only when >= width bits are buffered.
+    Matches the RTL framer: a word is produced when >= width bits are buffered and, with
+    `flush` (the RTL's end-of-burst flush), the trailing < width bits go out as a final
+    zero-padded word. The payloads are one burst.
     """
     mask = (1 << width) - 1
     bits = 0
@@ -42,6 +46,8 @@ def frame_stream(payloads, width: int):
             words.append(bits & mask)
             bits >>= width
             nbits -= width
+    if flush and nbits:
+        words.append(bits & mask)       # bits above nbits are zero: the padding
     return words
 
 
