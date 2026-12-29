@@ -209,6 +209,10 @@ help:
 	@echo "                      (same RUNNER=): make uvm-attach (terminal into the run),"
 	@echo "                      uvm-remote-logs, uvm-remote-status, uvm-remote-down.)"
 	@echo "  make clean         remove build artifacts"
+	@echo "  make rr-build      build the random-regression sim (once)            [local]"
+	@echo "  make rr N=.. JOBS=.. SEED=..  seeded random regression -> dv/random/runs/<ts>/results.jsonl"
+	@echo "  make rr-triage RUN=<dir>      cluster a run's FAILs by signature"
+	@echo "  make rr-replay                rerun dv/random/corpus.json (fixed entries must PASS)"
 	@$(MAKE) --no-print-directory help-kit
 
 # ---- Toolchain check / install ----------------------------------------------
@@ -793,6 +797,22 @@ clean:
 .PHONY: stress
 stress:
 	@echo "[STRESS] n/a: no stress/randomized tier in this repo yet (see DV_STANDARDS.md)"
+
+# ---- Random regression (dv/random/README.md) --------------------------------
+# `make rr` seeds: SEED here defaults to 0xC0FFEE for the other targets, so rr uses RR_SEED (default 1) unless
+# SEED is given on the command line / environment.
+RR_DIR ?= dv/random
+RR_SEED = $(if $(filter command line environment,$(origin SEED)),$(SEED),1)
+.PHONY: rr-build rr rr-triage rr-replay
+rr-build:
+	$(PYTHON) $(RR_DIR)/rr.py build
+rr:
+	$(PYTHON) $(RR_DIR)/rr.py run -n $(or $(N),10) -j $(or $(JOBS),2) -s $(RR_SEED)
+rr-triage:
+	@test -n "$(RUN)" || { echo "usage: make rr-triage RUN=$(RR_DIR)/runs/<ts>"; exit 2; }
+	$(PYTHON) $(RR_DIR)/rr.py triage $(RUN)
+rr-replay:
+	$(PYTHON) $(RR_DIR)/rr.py replay
 
 # shared swarm/infra targets (markrthomas/dv-swarm-kit)
 include swarm.mk
