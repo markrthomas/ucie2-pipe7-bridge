@@ -1,18 +1,24 @@
 {
  "worker": "rr-author-bootstrap",
- "state": "running",
+ "state": "done",
  "history": [
   {
    "t": "2026-12-29T16:59:31+00:00",
    "state": "running",
    "step": 0,
    "msg": "started"
+  },
+  {
+   "t": "2026-12-29T17:04:13+00:00",
+   "state": "done",
+   "step": 5,
+   "msg": "rr flow built; 10/10 and 20/20 PASS clean, mutation 20/20 FAIL; see final report"
   }
  ],
  "task": "bootstrap random regression",
  "steps": 5,
- "step": 0,
- "updated": "2026-12-29T16:59:31+00:00",
+ "step": 5,
+ "updated": "2026-12-29T17:04:13+00:00",
  "branch": "swarm/2026-12-29-rr-bootstrap",
- "sha": "862f924"
+ "sha": "9c1d4a2"
 }
