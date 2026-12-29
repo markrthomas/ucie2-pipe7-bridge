@@ -97,6 +97,10 @@ def run_job(seed, c, outdir):
 
 
 def signature(out):
+    # scoreboard (env.py check_phase) failure: "AssertionError: <summary>:" then one line per failed check
+    m = re.search(r"AssertionError: ([^\n]*)\n\s+([^\n]+)", out)
+    if m:
+        return re.sub(r"\s+", " ", f"{m.group(1)} {m.group(2)}").strip()[:200]
     for pat in (r"\[SB\][^\n]*(?:FAIL|MISMATCH|mismatch|ERROR)[^\n]*", r"(?:Assertion|[A-Za-z]*Error)[^\n]*",
                 r"(?:UVM_ERROR|UVM_FATAL)[^\n]*", r"\bFAIL\b[^\n]*"):
         m = re.search(pat, out)
