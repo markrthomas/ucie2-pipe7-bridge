@@ -65,3 +65,6 @@ NOTES
 /metrics/__pycache__/
 dv/pyuvm/*_build/
 dv/random/build/
+/docker/last-run-stream.jsonl
+/docker/last-run-stderr.log
+/docker/last-run-progress.log
