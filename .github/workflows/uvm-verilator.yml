@@ -105,6 +105,11 @@ jobs:
       - name: Gen5 end-of-burst flush + RxElecIdle discard unit test (make flush-tail)
         run: make flush-tail
 
+      # Random-regression corpus replay (dv/random): every `fixed: true` entry must PASS (non-zero exit otherwise).
+      # Builds the PyUVM roundtrip sim once (~1 min), then reruns each pinned seed/config; off the local gate.
+      - name: Random-regression corpus replay (make rr-build rr-replay)
+        run: make rr-build && make rr-replay
+
       - name: Cycle-accurate cross-check (PyUVM trace == UVM trace)
         run: make trace-compare
 

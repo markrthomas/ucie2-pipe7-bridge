@@ -157,7 +157,7 @@ help:
 	@echo "  make trace-compare cycle-accurate PyUVM==UVM trace diff        [CI/Railway]"
 	@echo "  make trace-compare-b2b  full-duplex B2B PyUVM==UVM trace diff  [CI/Railway]"
 	@echo "  make coverage      RTL line coverage, merged over the directed PyUVM tests [local; post-gate]"
-	@echo "  make stress        stress / randomized simulation (n/a stub if none)"
+	@echo "  make stress        = rr-replay: replay the random-regression corpus (gates fixed:true entries)"
 	@echo "                     (Verilator --coverage-line; prints [COV] line=NN.N%"
 	@echo "                      plus an informational [COV] branch=NN.N%;"
 	@echo "                      advisory floor — set a gate with COV_MIN=NN)"
@@ -807,9 +807,9 @@ clean:
 	rm -rf obj_dir report $(COV_DIR) build/formal $(WAVE_DIR)
 
 # Standard DV target (DV_STANDARDS.md)
+# The randomized tier is dv/random (Swarm B bootstrap, 2026-12-29): `stress` replays its corpus.
 .PHONY: stress
-stress:
-	@echo "[STRESS] n/a: no stress/randomized tier in this repo yet (see DV_STANDARDS.md)"
+stress: rr-replay
 
 # ---- Random regression (dv/random/README.md) --------------------------------
 # `make rr` seeds: SEED here defaults to 0xC0FFEE for the other targets, so rr uses RR_SEED (default 1) unless

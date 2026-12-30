@@ -139,7 +139,7 @@ recipes.
 ## Random regression
 
 `make rr-build`, `make rr N=.. JOBS=.. [SEED=..]`, `make rr-triage RUN=dv/random/runs/<ts>`, `make rr-replay`
-(`dv/random/`, see its README). Seeded random flit length/payload through the PyUVM roundtrip env and its existing
+(`dv/random/`, see its README; CI replays the corpus in `uvm-verilator.yml`, `make stress` = `rr-replay`). Seeded random flit length/payload through the PyUVM roundtrip env and its existing
 3-way scoreboard; local, no UVM `--binary`. Results: `dv/random/runs/<ts>/results.jsonl`. Off-gate (not in `check`/`ci`).
 Proven to have teeth: a 1-bit corruption in `rtl/ucie2_fdi_egress.sv` fails 20/20 jobs. Lengths 1..40, including
 partial 8-block groups since the end-of-burst flush (2026-12-29: framer zero-pads the tail, RX drops it on
@@ -153,8 +153,8 @@ NOT_RUN outside the image; `trace-compare` is in that list, so it is not re-run 
 must keep: `dv/uvm/sv/test/ucie2_roundtrip_test.sv` is the sacred per-cycle trace emitter - never edit its
 `run_phase` structurally; `rtl/ucie2_pipe7_pkg.sv` encodings are frozen; the `--binary` UVM build runs only in
 CI / the container - say where it ran. Railway builds `docker/Dockerfile.railway` (settings: dv-swarm-kit's `.railway/railway.ts`, the one IaC file for the `GitHub-Container-Runs` project - never a per-repo `.railway/railway.ts`); the kit entrypoint
-keeps `KEEP_ALIVE` / `DEBUG_SHELL` / `shell` for `docker/shell.sh` and `docker/remote.sh`. No random regression yet:
-`RR_STATUS=bootstrap`.
+keeps `KEEP_ALIVE` / `DEBUG_SHELL` / `shell` for `docker/shell.sh` and `docker/remote.sh`. Random regression present
+(`dv/random/`, bootstrapped by Swarm B 2026-12-29); `RR_STATUS` in `.claude/swarm.env` is flipped to `present` by hand.
 
 <!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
 ## Agent swarms, run targets and tokens (swarm-kit)

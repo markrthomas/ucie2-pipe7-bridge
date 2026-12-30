@@ -61,6 +61,29 @@ def build():
     return 0
 
 
+_COCOTB2_ENV = None
+
+
+def cocotb_runtime_env():
+    """Simulator env that cocotb's own Makefile would export (we run the Vtop binary directly).
+
+    cocotb 1.x reads MODULE / TOPLEVEL / RANDOM_SEED.  cocotb 2.x renamed them (COCOTB_TEST_MODULES /
+    COCOTB_TOPLEVEL / COCOTB_RANDOM_SEED) and also needs PYGPI_PYTHON_BIN and GPI_USERS ("<libpython>;<pygpi
+    entry point>") - without them every job fails before the test starts (CI installs cocotb 2.x; local pins 1.9.2).
+    Both name sets are set; the 2.x-only pair is added when cocotb_tools.config exists."""
+    global _COCOTB2_ENV
+    if _COCOTB2_ENV is None:
+        _COCOTB2_ENV = {}
+        def q(arg):
+            r = subprocess.run([sys.executable, "-m", "cocotb_tools.config", arg], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, text=True)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        pybin, libpy, entry = q("--python-bin"), q("--libpython"), q("--pygpi-entry-point")
+        if pybin and libpy and entry:
+            _COCOTB2_ENV = {"PYGPI_PYTHON_BIN": pybin, "GPI_USERS": f"{libpy};{entry}"}
+    return dict(_COCOTB2_ENV)
+
+
 def run_job(seed, c, outdir):
     """Run one seed. Returns (status, signature, logpath)."""
     os.makedirs(outdir, exist_ok=True)
@@ -78,11 +101,14 @@ def run_job(seed, c, outdir):
     env = dict(os.environ)
     env.update({
         "MODULE": "test_roundtrip", "TOPLEVEL": "ucie2_pipe7_bridge", "TOPLEVEL_LANG": "verilog",
+        "COCOTB_TEST_MODULES": "test_roundtrip", "COCOTB_TOPLEVEL": "ucie2_pipe7_bridge",
         "VEC": vec, "RUN_PCLK": str(160 + 40 * c["len"]), "TRACE_DIR": outdir, "RANDOM_SEED": str(seed),
+        "COCOTB_RANDOM_SEED": str(seed),
         "COCOTB_RESULTS_FILE": os.path.join(outdir, "results.xml"),
         "PYTHONPATH": os.pathsep.join([PYUVM, os.path.join(ROOT, "dv/common/models"),
                                        os.path.join(ROOT, "dv/common/vectors"), env.get("PYTHONPATH", "")]),
     })
+    env.update(cocotb_runtime_env())
     try:
         p = subprocess.run([exe, "--timing", "-Wno-fatal"], cwd=outdir, env=env, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, timeout=TIMEOUT)
@@ -159,11 +185,16 @@ def replay():
     bad = 0
     for e in corpus:
         c = parse_cfg(e["config"])
-        st, sig, _ = run_job(int(e["seed"]), c, os.path.join(BUILD, "replay", str(e.get("id", e["seed"]))))
+        st, sig, log = run_job(int(e["seed"]), c, os.path.join(BUILD, "replay", str(e.get("id", e["seed"]))))
         fixed = bool(e.get("fixed")) or e.get("status") == "fixed"
         gate = "GATE-FAIL" if (fixed and st != "PASS") else "ok"
         bad += gate != "ok"
         print(f"replay {e.get('id', e['seed'])}: {st} fixed={fixed} {gate} {sig}")
+        if gate != "ok" and bad == 1 and os.path.exists(log):
+            # first gate failure only: enough log for a CI reader without downloading artifacts
+            tail = open(log, errors="replace").read().splitlines()[-15:]
+            print(f"  --- last {len(tail)} lines of {os.path.relpath(log, ROOT)} ---")
+            print("\n".join("  " + l for l in tail))
     print(f"rr replay: entries={len(corpus)} gate_failures={bad}")
     return 1 if bad else 0
 
