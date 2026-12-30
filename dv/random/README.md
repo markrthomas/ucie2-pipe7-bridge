@@ -13,6 +13,7 @@ Driver: `rr.py`. Runs locally; no UVM `--binary` build.
 - `make rr-triage RUN=<dir>` - clusters FAILs by normalised signature, one line per cluster (count + repro); writes
   `<dir>/triage.json` (consumed by `make rr-metrics`).
 - `make rr-replay` - reruns every `corpus.json` entry; entries with `"fixed": true` must PASS (the gate; ~1 s/entry).
+  CI runs `make rr-build && make rr-replay` in `uvm-verilator.yml` (since 2026-12-29); `make stress` is an alias.
 - One job alone: `python3 dv/random/rr.py job --seed S --len L` (the `repro` field).
 
 ## Knobs (derived from the seed, so a seed alone reproduces a job)
