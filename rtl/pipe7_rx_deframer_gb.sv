@@ -6,6 +6,10 @@
  * a 160-bit word (which can span parts of two blocks) never lets the accumulator overflow.
  * Block alignment is the sync-header hunt with single-bit slip (as pipe7_rx_deframer); up to two
  * legal blocks are extracted per cycle. Inverse bit order of pipe7_tx_framer_gb.
+ *
+ * `discard` (RxElecIdle from the PHY): while the line is electrically idle and no word arrives,
+ * any sub-block residue -- the zero padding of the far end's end-of-burst flush -- is dropped,
+ * so the next burst starts block-aligned from an empty accumulator. Block lock is kept.
  */
 module pipe7_rx_deframer_gb
     import ucie2_pipe7_pkg::*;
@@ -17,6 +21,7 @@ module pipe7_rx_deframer_gb
 
     input  logic [PIPE_WIDTH-1:0]    rx_data,
     input  logic                     rx_valid,
+    input  logic                     discard,      // RxElecIdle: drop the sub-block residue
 
     // Up to two block payloads recovered per cycle.
     output logic [1:0]               pl_cnt,
@@ -54,8 +59,10 @@ module pipe7_rx_deframer_gb
         // drained per cycle), so it never fires on legal data.
         flush = (rfill + PIPE_WIDTH) > RACC_W;
 
-        // Append this cycle's word (if valid), unless flushing.
+        // Append this cycle's word (if valid), unless flushing. On an idle line (discard, no word)
+        // drop the residue: it can only be the far end's end-of-burst padding.
         if (flush)          begin a_base = '0;                        f_base = 0;                  end
+        else if (discard && !rx_valid) begin a_base = '0;             f_base = 0;                  end
         else if (rx_valid)  begin a_base = racc | (rx_ext << rfill);  f_base = rfill + PIPE_WIDTH; end
         else                begin a_base = racc;                      f_base = rfill;             end
 

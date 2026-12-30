@@ -282,7 +282,7 @@ module ucie2_pipe7_bridge
     .g5_pl_data1('0), .g5_pl_is_os1(1'b0), .g5_pl_acc,
     .g6_pl_valid(txc_rd_valid), .g6_pl_data(PW'(txc_rd_data[BLOCK_PAYLOAD-1:0])), .g6_pl_ready(g6_pl_ready),
     .tx_data, .tx_data_valid, .tx_elec_idle(dp_tx_elec_idle),
-    .rx_data, .rx_valid,
+    .rx_data, .rx_valid, .rx_elec_idle,
     .g5_rx_cnt, .g5_rx_data0, .g5_rx_os0, .g5_rx_data1, .g5_rx_os1,
     .g6_rx_valid, .g6_rx_data,
     .block_locked, .sync_error, .in_data_phase, .pam4_cfg_out(pam4_cfg_nc)
@@ -346,10 +346,11 @@ module ucie2_pipe7_bridge
     .pl_data, .pl_valid, .pl_is_os, .pl_flit_cancel
   );
 
-  // Intentionally unused: PIPE RxStatus/RxElecIdle (handling is future work).
+  // Intentionally unused: PIPE RxStatus (handling is future work). RxElecIdle now drives the
+  // Gen5 deframer's end-of-burst residue discard (datapath `rx_elec_idle`).
   // The recovered block's is_os bit is now forwarded to FDI RX via pl_is_os (I2).
   /* verilator lint_off UNUSEDSIGNAL */
-  wire _unused = (|rx_status) | rx_elec_idle;
+  wire _unused = (|rx_status);
   /* verilator lint_on UNUSEDSIGNAL */
 
 endmodule : ucie2_pipe7_bridge

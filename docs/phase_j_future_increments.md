@@ -150,3 +150,13 @@ Non-blocking parity gaps noted in `docs/phase_d_swarm.md:154-158`.
 - **Acceptance:** an unbounded `prove`/k-induction passes on the gearbox accumulator
   invariant. **Effort:** medium-large (real proof-engineering on a 470-bit state).
   Off-gate, additive; no frozen-pkg / no sacred-trace impact.
+
+### J10. Gen5 end-of-burst flush — DONE 2026-12-29
+- **Decision (owner):** flush a partial word at the end of a burst by zero-padding it (chosen over filler blocks
+  and over a timeout flush), rather than leaving the tail in the framer.
+- **Shipped:** `pipe7_tx_framer_gb` `flush`/`residue`; `pipe7_mac_datapath_ra` `DP_FLUSH`/`DP_TAIL` (a flushed
+  burst ends at Electrical Idle); `pipe7_rx_deframer_gb` `discard` on RxElecIdle; framing model `flush=True`;
+  `make flush-tail`; random `len` 1..40 + corpus `b1-tail-1..4`.
+- **Unchanged:** bursts that end on a word boundary (all pre-existing stimulus) — every PyUVM trace byte-identical.
+- **Not covered by formal:** the gearbox BMC ties `flush` low (its occupancy balance assumes full words);
+  simulation covers the flush. The TBs still tie `rx_elec_idle` low except `flush-tail`.

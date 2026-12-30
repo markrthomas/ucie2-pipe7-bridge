@@ -48,7 +48,8 @@ module pipe7_gearbox_formal #(
 
     // Free stimulus -- RX deframer side (arbitrary, possibly illegal, line data).
     input logic [PIPE_WIDTH-1:0]                  rx_data,
-    input logic                                   rx_valid
+    input logic                                   rx_valid,
+    input logic                                   rx_discard    // free RxElecIdle discard
 );
 
     localparam int BLOCK_BITS = ucie2_pipe7_pkg::BLOCK_BITS;   // 130
@@ -79,6 +80,11 @@ module pipe7_gearbox_formal #(
         .pl_data1      (pl_data1_in),
         .pl_is_os1     (pl_is_os1_in),
         .pl_acc        (pl_acc),
+        // End-of-burst flush tied off: the occupancy balance below assumes every TxData word
+        // carries PIPE_WIDTH bits. The flush (a zero-padded short word) is checked by the
+        // simulation tiers (random partial-group lengths in dv/random, directed tail test).
+        .flush         (1'b0),
+        .residue       (),
         .tx_data       (tx_data),
         .tx_data_valid (tx_data_valid)
     );
@@ -115,6 +121,7 @@ module pipe7_gearbox_formal #(
         .reset_n      (reset_n),
         .rx_data      (rx_data),
         .rx_valid     (rx_valid),
+        .discard      (rx_discard),
         .pl_cnt       (rx_pl_cnt),
         .pl_data0     (rx_pl_data0),
         .pl_is_os0    (rx_pl_is_os0),

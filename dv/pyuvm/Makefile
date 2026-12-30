@@ -58,6 +58,9 @@ endif
 ifneq ($(TIMEOUT_CYCLES),)
     COMPILE_ARGS += -GTIMEOUT_CYCLES=$(TIMEOUT_CYCLES)
 endif
+ifneq ($(PIPE_WIDTH),)
+    COMPILE_ARGS += -GPIPE_WIDTH=$(PIPE_WIDTH)
+endif
 
 # ---- Line-coverage build (Phase F increment 2) ------------------------------
 # INERT unless RTL_COVERAGE=1, so `make pyuvm`/`make fcov` build exactly as before.

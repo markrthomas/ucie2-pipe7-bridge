@@ -558,6 +558,16 @@ none of these may touch the frozen `rtl/ucie2_pipe7_pkg.sv` encodings or the sac
   the advisory `[COV]` tier (stays post-gate, never folded into the green gate).
   (was Phase F increment 2 follow-up.)
 
+- [x] **J10. Gen5 end-of-burst flush** (2026-12-29, owner decision; was random-tier backlog B1) - a burst whose
+  bit count is not a multiple of `PIPE_WIDTH` (e.g. 7 blocks at 80b) used to leave its tail in the framer, lost to
+  that burst and prepended to the next. Now `pipe7_tx_framer_gb` emits the tail as a zero-padded word (`flush` /
+  `residue`), `pipe7_mac_datapath_ra` ends such a burst via `DP_FLUSH`/`DP_TAIL` before Electrical Idle, and
+  `pipe7_rx_deframer_gb` drops the sub-block padding on RxElecIdle (`discard`; the bridge's `rx_elec_idle` input,
+  previously unused). Bursts that end on a word boundary are cycle-identical (every PyUVM trace byte-identical
+  before/after). Shipped: `make flush-tail` (W 80 + 160, two partial bursts + RxElecIdle-low negative control), the
+  framing model's flush, random lengths 1..40 + corpus `b1-tail-1..4`. The formal gearbox wrapper ties `flush` off
+  (its occupancy balance assumes full words) and leaves `discard` free.
+
 **J.B — toolchain-gated** (needs an env this host / light CI lacks):
 - [ ] **J5. `make waves-uvm` / `wave-uvm`** — an `` `ifdef WAVES `` `$dumpfile`
   hook in the SV UVM TB keyed off the reserved `-DWAVES` define + targets; needs

@@ -302,16 +302,21 @@ any test hit it; only `rtl/` sources count, and branch points are reported
 separately (never part of the `line=` number). The report also has a per-test
 table: lines each test hits, and how many no other test reaches.
 
-The two unit tests elaborate one RTL block on its own:
+The three unit tests elaborate one RTL block on its own:
 - `make mac-ctrl-pclk`: `pipe7_mac_ctrl_fsm` with `PCLK_IS_PHY_INPUT=1`. The bridge
   ties that parameter to 0, so the PCLK-input Rate/Width handshake (PclkChangeOk ->
   PclkChangeAck -> PhyStatus) and its watchdog are only reachable this way.
 - `make msgbus-framing`: `pipe7_msgbus_master`, checking the M2P bytes (opcode,
   address split, data) for read / uncommitted write / committed write. The
   bridge-level tests issue those requests but never checked the bytes.
+- `make flush-tail`: `pipe7_mac_datapath_ra` at `PIPE_WIDTH` 80 and 160, with a PHY
+  loopback that carries Electrical Idle. Two back-to-back 7-block bursts (a partial
+  word each) must come back in order: the framer flushes each tail as a zero-padded
+  word, and the deframer drops the padding on RxElecIdle. A negative control holds
+  RxElecIdle low and requires the second burst to be corrupted.
 
-Both were mutation-tested (a wrong PclkChangeAck / swapped write opcodes fail them)
-and run in CI (`uvm-verilator.yml`).
+All three were mutation-tested (a wrong PclkChangeAck / swapped write opcodes /
+a framer that never flushes fail them) and run in CI (`uvm-verilator.yml`).
 
 **Waivers** (`dv/coverage_waivers.txt`, `--waivers`): points Verilator cannot count
 or that cannot be reached, each with its reason. A waived point is removed from both

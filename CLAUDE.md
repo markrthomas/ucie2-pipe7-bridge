@@ -141,7 +141,9 @@ recipes.
 `make rr-build`, `make rr N=.. JOBS=.. [SEED=..]`, `make rr-triage RUN=dv/random/runs/<ts>`, `make rr-replay`
 (`dv/random/`, see its README). Seeded random flit length/payload through the PyUVM roundtrip env and its existing
 3-way scoreboard; local, no UVM `--binary`. Results: `dv/random/runs/<ts>/results.jsonl`. Off-gate (not in `check`/`ci`).
-Proven to have teeth: a 1-bit corruption in `rtl/ucie2_fdi_egress.sv` fails 20/20 jobs.
+Proven to have teeth: a 1-bit corruption in `rtl/ucie2_fdi_egress.sv` fails 20/20 jobs. Lengths 1..40, including
+partial 8-block groups since the end-of-burst flush (2026-12-29: framer zero-pads the tail, RX drops it on
+RxElecIdle; `make flush-tail` unit-tests it, corpus `b1-tail-*` gates it).
 
 ## Agent swarms (repo notes)
 The swarm itself is the shared kit described in the block below; this repo's profile is `.claude/swarm.env`

@@ -65,6 +65,9 @@ committed scope.** Per-item detail (current state, files, acceptance, risk) is i
 - [ ] **J4. Line-coverage floor gate** — enforce `>= NN%` in the post-gate `[COV]`
   tier once a baseline is agreed. Small.
 
+- [x] **J10. Gen5 end-of-burst flush** (2026-12-29) — partial-word tails go out zero-padded; RX drops the
+  padding on RxElecIdle. `make flush-tail`; detail in `PLAN.md` §7 Phase J.
+
 *J.B — toolchain-gated (needs an env this host / light CI lacks):*
 - [ ] **J5. `make waves-uvm` / `wave-uvm`** — `` `ifdef WAVES `` `$dumpfile` hook in
   the SV UVM TB (reserved `-DWAVES`); build/prove where the UVM Verilator lives.

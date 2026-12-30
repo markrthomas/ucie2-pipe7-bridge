@@ -12,6 +12,13 @@
  * that rate (rx_valid is gated by the mode) so the inactive deframer never mis-locks on the
  * other mode's data. Width/RxWidth are carried for observation; runtime sub-width (using only
  * the low bits) is a later refinement -- the datapath runs at the physical PIPE_WIDTH here.
+ *
+ * End-of-burst flush (2026-12-29, owner decision): when a Gen5 burst ends (data_enable low and no
+ * TxData word for the usual drain time) with a partial word still in the framer, the FSM goes
+ * DP_FLUSH (one cycle: the framer emits the zero-padded tail word) then DP_TAIL (drains that word,
+ * accepting no new blocks) before DP_IDLE, so the next burst always follows Electrical Idle and
+ * the far end's RX drops the padding on RxElecIdle (`rx_elec_idle` -> deframer `discard`). A burst
+ * that ends on a word boundary never enters DP_FLUSH: its timing is unchanged.
  */
 module pipe7_mac_datapath_ra
     import ucie2_pipe7_pkg::*;
@@ -48,6 +55,7 @@ module pipe7_mac_datapath_ra
     // ---- PIPE MAC Rx ----
     input  logic [PIPE_WIDTH-1:0]    rx_data,
     input  logic                     rx_valid,
+    input  logic                     rx_elec_idle,   // RxElecIdle: Gen5 RX drops its sub-block residue
 
     // ---- Gen5 recovered blocks out (up to two/PCLK) ----
     output logic [1:0]               g5_rx_cnt,
@@ -70,10 +78,12 @@ module pipe7_mac_datapath_ra
     wire is_gen6 = (rate == RATE_GEN6);
 
     // ---------------- Data-phase FSM (owns TxElecIdle) ----------------
-    typedef enum logic {DP_IDLE, DP_DATA} dp_e;
+    typedef enum logic [1:0] {DP_IDLE, DP_DATA, DP_FLUSH, DP_TAIL} dp_e;
     dp_e        state;
     logic [1:0] drain_cnt;
-    wire        active = (state == DP_DATA);
+    wire        active = (state != DP_IDLE);     // TX line driven (EI deasserted)
+    wire        g5_flush = (state == DP_FLUSH);
+    logic       g5_residue;
 
     assign tx_elec_idle  = active ? 4'h0 : 4'hF;
     assign in_data_phase = active;
@@ -83,18 +93,20 @@ module pipe7_mac_datapath_ra
     logic [PIPE_WIDTH-1:0] g5_tx_data;
     logic                  g5_tx_valid;
 
-    assign g5_cnt_gated = (active && !is_gen6) ? g5_pl_cnt : 2'd0;
+    // New blocks only in DP_DATA: once a burst is being flushed it ends at Electrical Idle.
+    assign g5_cnt_gated = ((state == DP_DATA) && !is_gen6) ? g5_pl_cnt : 2'd0;
 
     pipe7_tx_framer_gb #(.PIPE_WIDTH(PIPE_WIDTH)) framer (
         .clk, .reset_n,
         .pl_cnt(g5_cnt_gated), .pl_data0(g5_pl_data0), .pl_is_os0(g5_pl_is_os0),
         .pl_data1(g5_pl_data1), .pl_is_os1(g5_pl_is_os1), .pl_acc(g5_pl_acc),
+        .flush(g5_flush), .residue(g5_residue),
         .tx_data(g5_tx_data), .tx_data_valid(g5_tx_valid)
     );
 
     pipe7_rx_deframer_gb #(.PIPE_WIDTH(PIPE_WIDTH)) deframer (
         .clk, .reset_n,
-        .rx_data(rx_data), .rx_valid(rx_valid && !is_gen6),
+        .rx_data(rx_data), .rx_valid(rx_valid && !is_gen6), .discard(rx_elec_idle),
         .pl_cnt(g5_rx_cnt), .pl_data0(g5_rx_data0), .pl_is_os0(g5_rx_os0),
         .pl_data1(g5_rx_data1), .pl_is_os1(g5_rx_os1),
         .block_locked(block_locked), .sync_error(sync_error)
@@ -133,13 +145,29 @@ module pipe7_mac_datapath_ra
                 end
                 DP_DATA: begin
                     if (!data_enable && !tx_data_valid) begin
+                        if (drain_cnt >= 2'd2) begin
+                            // A partial Gen5 word left in the framer: flush it before going idle.
+                            state     <= (g5_residue && !is_gen6) ? DP_FLUSH : DP_IDLE;
+                            drain_cnt <= 2'd0;
+                        end else
+                            drain_cnt <= drain_cnt + 2'd1;
+                    end else begin
+                        drain_cnt <= 2'd0;
+                    end
+                end
+                DP_FLUSH: begin                  // framer emits the zero-padded tail word now
+                    state     <= DP_TAIL;
+                    drain_cnt <= 2'd0;
+                end
+                DP_TAIL: begin                   // drain it; no new blocks until after EI
+                    if (!tx_data_valid) begin
                         if (drain_cnt >= 2'd2) begin state <= DP_IDLE; drain_cnt <= 2'd0; end
                         else                        drain_cnt <= drain_cnt + 2'd1;
                     end else begin
                         drain_cnt <= 2'd0;
                     end
                 end
-                // coverage: unreachable defensive default (both states enumerated)
+                // coverage: unreachable defensive default (all states enumerated)
                 /* verilator coverage_off */ default: state <= DP_IDLE; /* verilator coverage_on */
             endcase
         end

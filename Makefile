@@ -97,7 +97,7 @@ else
   SEED_RESOLVED := $(SEED)
 endif
 
-.PHONY: default help tools tools-check lint pyuvm fcov link-fsm is-os err-inject gen6 flit-cancel mgmt mac-ctrl-pclk msgbus-framing b2b b2b-ucie b2b-pcie b2b-ucie-fd b2b-pcie-fd \
+.PHONY: default help tools tools-check lint pyuvm fcov link-fsm is-os err-inject gen6 flit-cancel mgmt mac-ctrl-pclk msgbus-framing flush-tail b2b b2b-ucie b2b-pcie b2b-ucie-fd b2b-pcie-fd \
         lint-b2b-uvm uvm-b2b lint-uvm uvm trace-compare trace-compare-b2b b2b-longburst coverage formal \
         lint-ci pyuvm-ci fcov-ci lint-uvm-ci coverage-ci gen-vectors \
         eda-playground eda-check waves wave wave-check wave-web \
@@ -134,6 +134,7 @@ help:
 	@echo "  make mgmt          UCIe-2.0 management/sideband register access   [local]"
 	@echo "  make mac-ctrl-pclk MAC ctrl FSM unit test, PCLK-as-PHY-input mode    [local]"
 	@echo "  make msgbus-framing message-bus master M2P framing unit test        [local]"
+	@echo "  make flush-tail     Gen5 end-of-burst flush + RxElecIdle discard unit test (W 80,160) [local]"
 	@echo "  make b2b           back-to-back two-bridge configs (PyUVM)       [local]"
 	@echo "                     (b2b-ucie: UCIe==PCIe link==UCIe; b2b-pcie: PCIe==UCIe"
 	@echo "                      link==PCIe. Two ucie2_pipe7_bridge joined by a"
@@ -331,6 +332,17 @@ msgbus-framing:
 	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm $(MSGBUS_FRAMING_ARGS) \
 	  SIM_BUILD=$(abspath dv/pyuvm/msgbus_framing_build)
 
+# ---- Gen5 end-of-burst flush (unit test, README B1) -----------------------------
+# pipe7_mac_datapath_ra alone, PHY loopback incl. RxElecIdle, two back-to-back 7-block bursts (a
+# partial word): every block back in order, padded tail words, no sync_error; plus a negative control
+# (RxElecIdle held low must corrupt burst 2). Runs at PIPE_WIDTH 80 and 160; own build dirs, no trace.
+FLUSH_TAIL_ARGS = MODULE=test_flush_tail TOPLEVEL=pipe7_mac_datapath_ra
+flush-tail:
+	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm $(FLUSH_TAIL_ARGS) PIPE_WIDTH=80 \
+	  SIM_BUILD=$(abspath dv/pyuvm/flush_tail_80_build)
+	$(LOCAL_ENV) $(MAKE) -C dv/pyuvm $(FLUSH_TAIL_ARGS) PIPE_WIDTH=160 \
+	  SIM_BUILD=$(abspath dv/pyuvm/flush_tail_160_build)
+
 # ---- Back-to-back (B2B) two-bridge configs (PyUVM tier) ---------------------
 # Two ucie2_pipe7_bridge instances wired together by a dv/harness wrapper top,
 # driven through the shared stimulus vector (LEN/SEED/PROFILE apply). Cocotb needs
@@ -490,7 +502,7 @@ VERILATOR_COVERAGE ?= verilator_coverage
 # points Verilator cannot count or reach, each with its reason (see the file header)
 COV_WAIVERS        ?= dv/coverage_waivers.txt
 COV_TESTS          ?= roundtrip fcov link_fsm is_os err_inject gen6 flit_cancel mgmt \
-                      mac_ctrl_pclk msgbus_framing b2b_ucie b2b_pcie b2b_ucie_fd b2b_pcie_fd
+                      mac_ctrl_pclk msgbus_framing flush_tail b2b_ucie b2b_pcie b2b_ucie_fd b2b_pcie_fd
 
 # per-test make arguments: exactly what each test's own target passes (MODULE, TOPLEVEL, PW, ...)
 COV_ENV_roundtrip   = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
@@ -505,6 +517,7 @@ COV_ARGS_flit_cancel = MODULE=test_flit_cancel PW=160
 COV_ARGS_mgmt       = MODULE=test_mgmt
 COV_ARGS_mac_ctrl_pclk = $(MAC_CTRL_PCLK_ARGS)
 COV_ARGS_msgbus_framing = $(MSGBUS_FRAMING_ARGS)
+COV_ARGS_flush_tail = $(FLUSH_TAIL_ARGS) PIPE_WIDTH=80
 COV_ENV_b2b_ucie    = VEC="$(VEC)" RUN_PCLK="$(RUN_PCLK)"
 COV_ARGS_b2b_ucie   = MODULE=test_b2b_ucie TOPLEVEL=b2b_ucie_pcie_ucie EXTRA_VERILOG=$(HARNESS)/b2b_ucie_pcie_ucie.sv
 COV_ENV_b2b_pcie    = VEC="$(VEC)" VEC_WORDS="$(VEC_WORDS)" RUN_PCLK="$(RUN_PCLK)"
