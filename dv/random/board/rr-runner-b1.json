@@ -1,0 +1,18 @@
+{
+ "worker": "rr-runner-b1",
+ "state": "running",
+ "history": [
+  {
+   "t": "2026-12-30T16:40:51+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "started"
+  }
+ ],
+ "task": "make rr-build then make rr N=30 JOBS=4 SEED=1000",
+ "steps": 3,
+ "step": 0,
+ "updated": "2026-12-30T16:40:51+00:00",
+ "branch": "swarm/2026-12-30-1640-rr",
+ "sha": "45addd1"
+}
