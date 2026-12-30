@@ -13,13 +13,19 @@
    "state": "running",
    "step": 1,
    "msg": "rr-build OK -> dv/random/build/sim"
+  },
+  {
+   "t": "2026-12-30T16:41:34+00:00",
+   "state": "running",
+   "step": 2,
+   "msg": "make rr N=30 JOBS=4 SEED=1000 running in background"
   }
  ],
  "task": "make rr-build then make rr N=30 JOBS=4 SEED=1000",
  "steps": 3,
- "step": 1,
- "updated": "2026-12-30T16:41:31+00:00",
+ "step": 2,
+ "updated": "2026-12-30T16:41:34+00:00",
  "branch": "swarm/2026-12-30-1640-rr",
- "sha": "f5f787d",
+ "sha": "132cf6a",
  "blocker": ""
 }
