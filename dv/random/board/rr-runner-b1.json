@@ -1,6 +1,6 @@
 {
  "worker": "rr-runner-b1",
- "state": "running",
+ "state": "done",
  "history": [
   {
    "t": "2026-12-31T12:20:51+00:00",
@@ -19,14 +19,20 @@
    "state": "running",
    "step": 2,
    "msg": "result jobs=30 fails=0 clusters=0"
+  },
+  {
+   "t": "2026-12-31T12:21:24+00:00",
+   "state": "done",
+   "step": 3,
+   "msg": "dv/random/runs/20261231T122111Z/results.jsonl: 30/30 PASS"
   }
  ],
  "task": "Random regression batch N=30 JOBS=4 SEED=1000",
  "steps": 3,
- "step": 2,
+ "step": 3,
  "updated": "2026-12-31T12:21:24+00:00",
  "branch": "swarm/2026-12-31-1220-rr",
- "sha": "bdb79c7",
+ "sha": "29619ae",
  "blocker": "",
  "results": {
   "jobs": 30,
