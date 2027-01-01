@@ -1,0 +1,18 @@
+{
+ "worker": "rr-runner-b1",
+ "state": "running",
+ "history": [
+  {
+   "t": "2027-01-01T12:20:57+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "started"
+  }
+ ],
+ "task": "RR N=30 JOBS=4 SEED=1000 regression run",
+ "steps": 3,
+ "step": 0,
+ "updated": "2027-01-01T12:20:57+00:00",
+ "branch": "swarm/2027-01-01-1220-rr",
+ "sha": "2f66235"
+}
