@@ -3,5 +3,6 @@
   {"id": "b1-tail-1", "seed": 7, "config": "len=1", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): one block: tail-only burst, a single zero-padded word"},
   {"id": "b1-tail-2", "seed": 5, "config": "len=7", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): the README B1 case: 7 driven -> 6 recovered before the flush"},
   {"id": "b1-tail-3", "seed": 13, "config": "len=13", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): one full 8-block group + a 5-block tail"},
-  {"id": "b1-tail-4", "seed": 39, "config": "len=39", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): longest partial length the sweep draws"}
+  {"id": "b1-tail-4", "seed": 39, "config": "len=39", "status": "fixed", "fixed": true, "note": "B1 end-of-burst flush (2026-12-29): longest partial length the sweep draws"},
+  {"id": "b2b3-mix-1", "seed": 7000, "config": "len=24 gap_pct=29 gap_max=4 rxb_pct=25 rxb_max=3 ack_dly=6", "status": "fixed", "fixed": true, "note": "B2/B3 knob anchor (2027-01-01): FDI gaps + PHY rx bubbles + ack latency, determinism-checked (same md5 twice)"}
 ]

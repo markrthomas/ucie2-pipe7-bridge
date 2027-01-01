@@ -33,7 +33,24 @@ def cfg_for(seed):
     zero-padded word at the end of the burst (README B1, landed 2026-12-29). Before B1 this was 8 * randint(1, 5),
     so a seed now maps to a different length; corpus entries pin their own `config`."""
     rng = random.Random(seed ^ 0x5EED)
-    return {"len": rng.randint(1, 40)}
+    c = {"len": rng.randint(1, 40)}
+    # B2/B3 timing knobs: a SEPARATE rng, so `len` (and every pre-existing seed -> len mapping) is unchanged.
+    # gap_max <= 4: a gap of >= 5 lclk cycles ends the Gen5 burst (datapath drain window) and the single-burst
+    # framing model no longer applies (README B2b). Each group is off (0) for ~1/3 of the seeds so plain back-to-back traffic stays in the mix.
+    kr = random.Random(seed ^ 0xB2B3)
+    for pct, lo, hi, mx, mlo, mhi in (("gap_pct", 5, 60, "gap_max", 1, 4), ("rxb_pct", 5, 60, "rxb_max", 1, 4)):
+        on = kr.randrange(3) != 0
+        c[pct], c[mx] = (kr.randint(lo, hi), kr.randint(mlo, mhi)) if on else (0, 0)
+    c["ack_dly"] = kr.randint(1, 6) if kr.randrange(3) != 0 else 0
+    return c
+
+
+KNOBS = ("gap_pct", "gap_max", "rxb_pct", "rxb_max", "ack_dly")
+
+
+def run_pclk(c):
+    """Cycles to trace/drain: the B1 budget plus worst-case B2 gap cycles and B3 rx bubbles (~2 words per flit)."""
+    return 160 + 40 * c["len"] + c["len"] * c.get("gap_max", 0) + 3 * c["len"] * c.get("rxb_max", 0)
 
 
 def cfg_str(c):
@@ -41,11 +58,15 @@ def cfg_str(c):
 
 
 def parse_cfg(s):
-    return {k: int(v) for k, v in (kv.split("=") for kv in s.split())}
+    c = {k: int(v) for k, v in (kv.split("=") for kv in s.split())}
+    for k in KNOBS:
+        c.setdefault(k, 0)          # corpus entries that predate B2/B3 carry only len= -> plain schedule
+    return c
 
 
 def repro_cmd(seed, c):
-    return f"python3 dv/random/rr.py job --seed {seed} --len {c['len']}"
+    extra = "".join(" --" + k.replace("_", "-") + " " + str(c[k]) for k in KNOBS if c.get(k))
+    return f"python3 dv/random/rr.py job --seed {seed} --len {c['len']}{extra}"
 
 
 def build():
@@ -102,7 +123,10 @@ def run_job(seed, c, outdir):
     env.update({
         "MODULE": "test_roundtrip", "TOPLEVEL": "ucie2_pipe7_bridge", "TOPLEVEL_LANG": "verilog",
         "COCOTB_TEST_MODULES": "test_roundtrip", "COCOTB_TOPLEVEL": "ucie2_pipe7_bridge",
-        "VEC": vec, "RUN_PCLK": str(160 + 40 * c["len"]), "TRACE_DIR": outdir, "RANDOM_SEED": str(seed),
+        "VEC": vec, "RUN_PCLK": str(run_pclk(c)),
+        "RR_SEED": str(seed), "RR_GAP_PCT": str(c.get("gap_pct", 0)), "RR_GAP_MAX": str(c.get("gap_max", 0)),
+        "RR_RXB_PCT": str(c.get("rxb_pct", 0)), "RR_RXB_MAX": str(c.get("rxb_max", 0)),
+        "RR_ACK_DLY": str(c.get("ack_dly", 0)), "TRACE_DIR": outdir, "RANDOM_SEED": str(seed),
         "COCOTB_RANDOM_SEED": str(seed),
         "COCOTB_RESULTS_FILE": os.path.join(outdir, "results.xml"),
         "PYTHONPATH": os.pathsep.join([PYUVM, os.path.join(ROOT, "dv/common/models"),
@@ -213,6 +237,8 @@ def main():
     j = sp.add_parser("job")
     j.add_argument("--seed", type=lambda x: int(x, 0), required=True)
     j.add_argument("--len", type=int, required=True)
+    for k in KNOBS:
+        j.add_argument("--" + k.replace("_", "-"), type=int, default=0)
     a = ap.parse_args()
     if a.cmd == "build":
         return build()
@@ -222,7 +248,7 @@ def main():
         return triage(a.run)
     if a.cmd == "replay":
         return replay()
-    st, sig, log = run_job(a.seed, {"len": a.len}, os.path.join(BUILD, "job", str(a.seed)))
+    st, sig, log = run_job(a.seed, dict({"len": a.len}, **{k: getattr(a, k) for k in KNOBS}),os.path.join(BUILD, "job", str(a.seed)))
     print(st, sig, log)
     return 0 if st == "PASS" else 1
 
