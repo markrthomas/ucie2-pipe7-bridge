@@ -22,6 +22,7 @@ import os
 import cocotb
 from cocotb.triggers import RisingEdge
 from cocotb.utils import get_sim_time
+import rr_stim
 from pyuvm import (uvm_sequence_item, uvm_driver, uvm_monitor, uvm_agent,
                    uvm_sequencer, uvm_analysis_port, ConfigDB)
 
@@ -84,7 +85,15 @@ class FdiDriver(uvm_driver):
         for _ in range(BRINGUP_LCLK):
             await RisingEdge(dut.lclk)
 
+        gaps = rr_stim.gap_schedule(n_flits)   # all (0, 0) unless RR_GAP_* set (random regression B2)
         for i in range(n_flits):
+            gap, gmode = gaps[i]
+            if gap:
+                # bubble before this flit: drop lp_valid (0), lp_irdy (1) or both (2); data stays presented
+                dut.lp_valid.value = 0 if gmode != 1 else 1
+                dut.lp_irdy.value  = 0 if gmode != 0 else 1
+                for _ in range(gap):
+                    await RisingEdge(dut.lclk)
             flit = await self.seq_item_port.get_next_item()   # driver-led: returns in-delta
             dut.lp_data.value  = flit.data
             dut.lp_valid.value = 1

@@ -21,6 +21,7 @@ from cocotb.triggers import RisingEdge, Timer, Event
 import pyuvm
 from pyuvm import uvm_test, ConfigDB
 
+import rr_stim
 import trace_format as tf
 import gen_vectors as gv
 
@@ -108,14 +109,41 @@ class RoundtripTest(uvm_test):
                 getattr(dut, n).value = 0
 
     async def _loopback(self, dut):
-        """PHY loopback: rx follows tx by one pclk."""
+        """PHY loopback: rx follows tx by one pclk.  With RR_RXB_* set (random regression B3) the PHY model queues
+        each word and presents it with random idle rx_valid cycles between words (none dropped or reordered)."""
+        rxb = int(os.environ.get("RR_RXB_PCT", "0") or 0)
+        gaps = int(os.environ.get("RR_GAP_PCT", "0") or 0)
+        if not rxb and not gaps:
+            while True:
+                await RisingEdge(dut.pclk)
+                dut.rx_data.value  = _i(dut.tx_data)
+                dut.rx_valid.value = _i(dut.tx_data_valid)
+        # Random-regression runs: FDI gaps longer than the datapath drain window end a Gen5 burst mid-stream (the
+        # framer flushes a zero-padded tail word and TxElecIdle asserts), so the PHY model must carry Electrical
+        # Idle like a real PHY (RxElecIdle follows TxElecIdle once every queued word has been presented), exactly
+        # as test_flush_tail's loopback does; otherwise the padding is never discarded at the far end.
+        bub = rr_stim.rx_bubbles()
+        q, wait = [], 0
         while True:
             await RisingEdge(dut.pclk)
-            dut.rx_data.value  = _i(dut.tx_data)
-            dut.rx_valid.value = _i(dut.tx_data_valid)
+            if _i(dut.tx_data_valid):
+                q.append(_i(dut.tx_data))
+            if wait:
+                wait -= 1
+                dut.rx_valid.value = 0
+            elif q:
+                dut.rx_data.value, dut.rx_valid.value = q.pop(0), 1
+                wait = next(bub)
+            else:
+                dut.rx_valid.value = 0
+            dut.rx_elec_idle.value = int(_i(dut.tx_elec_idle) != 0 and not q and not wait)
 
     async def _stall_ack(self, dut):
         """Auto-complete the FDI stall handshake."""
+        dly = rr_stim.ack_delays()
         while True:
             await RisingEdge(dut.lclk)
+            if _i(dut.pl_stallreq) and not _i(dut.lp_stallack):
+                for _ in range(next(dly)):       # B3: RR_ACK_DLY random handshake latency (0 = as before)
+                    await RisingEdge(dut.lclk)
             dut.lp_stallack.value = _i(dut.pl_stallreq)
