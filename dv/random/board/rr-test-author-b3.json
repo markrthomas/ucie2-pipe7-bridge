@@ -1,0 +1,18 @@
+{
+ "worker": "rr-test-author-b3",
+ "state": "running",
+ "history": [
+  {
+   "t": "2027-01-01T12:23:08+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "started"
+  }
+ ],
+ "task": "B2 gaps + B3 PHY/stall knobs in rr.py",
+ "steps": 5,
+ "step": 0,
+ "updated": "2027-01-01T12:23:08+00:00",
+ "branch": "swarm/2027-01-01-rr-backlog",
+ "sha": "f06b122"
+}
