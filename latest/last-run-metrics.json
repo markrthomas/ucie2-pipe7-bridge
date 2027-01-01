@@ -4,37 +4,37 @@
     {
       "agent": "all",
       "model": "claude-sonnet-5-5",
-      "tokens": 80379,
+      "tokens": 3184654,
       "status": "PASS"
     },
     {
       "agent": "all",
       "model": "claude-haiku-5-5",
-      "tokens": 382688,
+      "tokens": 258444,
       "status": "PASS"
     }
   ],
   "models": {
     "claude-sonnet-5-5": {
-      "input": 8,
-      "output": 1349,
-      "cache_read": 65534,
-      "cache_creation": 13488,
-      "cost_usd": 0.0740114
+      "input": 124,
+      "output": 35654,
+      "cache_read": 3055496,
+      "cache_creation": 93380,
+      "cost_usd": 0.9221051
     },
     "claude-haiku-5-5": {
-      "input": 40,
-      "output": 5499,
-      "cache_read": 352830,
-      "cache_creation": 24319,
-      "cost_usd": 0.009321675000000001
+      "input": 32,
+      "output": 4015,
+      "cache_read": 235061,
+      "cache_creation": 19336,
+      "cost_usd": 0.00677831
     }
   },
-  "total_cost_usd": 0.083333075,
-  "duration_ms": 61886,
-  "num_turns": 4,
+  "total_cost_usd": 0.92888341,
+  "duration_ms": 327759,
+  "num_turns": 10,
   "start_sha": "2f66235c4c6dbe2180db96ec9ee82a17f3f3f79b",
-  "end_sha": "74874218f927de4f58b2ec0309f96f5dff12b24d",
-  "branch": "swarm/2026-12-31-1220-rr",
-  "result": "Two clean batches, so the loop stopped. I didn't implement any stimulus-backlog items.\n\n- **Bootstrap:** not needed. `RR_STATUS` was already `present`.\n- **Batch 1:** `make rr N=30 JOBS=4 SEED=1000` ran 30 jobs with 30 pass and 0 fail. I opened `dv/random/runs/20261231T122111Z/results.jsonl` and counted 30 PASS lines.\n- **Batch 2:** `make rr N=100 JOBS=4 SEED=5000` ran 100 jobs with 0 fail. I checked this from the command output (`dv/random/runs/20261231T122132Z`) and didn't open `results.jsonl`.\n- **Replay:** `make rr-replay` ran 5 corpus entries with 0 gate failures.\n- **Clusters, root causes, fixes, new corpus ids:** none, because nothing failed. No debugger, triage or test-author workers were dispatched.\n- **Open items:**\n  - Backlog items B2 (random inter-flit gaps and `lp_irdy`/`lp_valid` bubbles) and B3 (random PHY back-pressure) were not implemented. The task asked for them, but I judged the two-clean-batch stop condition to take priority. B2 needs a driver-sequence change that must stay PyUVM-only so the SV UVM trace stays byte-identical.\n  - B4 to B6 are also open.\n- **Did not run:** `make metrics` (`docker/swarm.sh` records the run). The UVM `--binary` flow and `trace-compare` were not run. Both run only in CI or the container, and the rr flow doesn't use them.\n- **Branch note:** the runner committed and pushed only its board file to `swarm/2026-12-31-1220-rr`. I made no merges and no RTL changes, and there is no dutfix branch."
+  "end_sha": "3e030a68af3a183bc9d3414075f19d93256fa463",
+  "branch": "swarm/2027-01-01-1220-rr",
+  "result": "The random regression found no failures, so there were no clusters to debug. The integration branch `swarm/2027-01-01-1220-rr` is pushed with the backlog work merged.\n\n- **Bootstrap:** not needed, because `RR_STATUS` was already `present`.\n- **Batches:** all three batches passed, and `make rr-replay` passed on the last two runs.\n\n| Batch | Command | Result |\n|---|---|---|\n| 1 | `N=30 JOBS=4 SEED=1000` | 30/30 pass |\n| 2 | `N=100 JOBS=4 SEED=5000` | 100/100 pass; replay 5 entries, 0 gate failures |\n| 3 | `N=40 JOBS=4 SEED=9000`, after merging the backlog branch | 40/40 pass; replay 6 entries, 0 gate failures |\n\n  I opened the batch 1 `results.jsonl` (30 PASS) and saw the summary line for each of the other two runs.\n- **`make pyuvm`:** the run I read shows `TESTS=1 PASS=1 FAIL=0`. That was one test, and I ran it once after the merge.\n- **Backlog items:** the `rr-test-author` worker landed B2 and part of B3 on `swarm/2027-01-01-rr-backlog`. I merged it. It adds five seed-derived knobs in `dv/random/rr.py`, a new `dv/pyuvm/rr_stim.py`, and corpus anchor `b2b3-mix-1`. Each knob group is off for about a third of seeds. Two runs of seed 7000 gave the same trace md5, and the knobs-on trace differs from the knobs-off one.\n- **Mid-run failures:** in the worker's first 40-seed run (seeds 7000 and 7009), two jobs failed with inter-flit gaps of 5 or more lclk cycles.\n  - **Cause:** a gap that long ends the burst inside the DUT, and the flush then emits a zero-padded tail word. The single-burst framing model legitimately differs from that.\n  - **Handling:** the worker capped `gap_max` at 4 in the sweep; the uncapped case is open item B2b below. I did not fix the DUT.\n  - **Repro:** `python3 dv/random/rr.py job --seed 7000 --len 24 --gap-pct 100 --gap-max 5`\n- **Open items:**\n  - **B2b:** covering gaps of 5 or more needs a burst-segmented golden model in `env.py` and the SV scoreboard, which is the owner's call.\n  - **B3b:** PIPE RX has no ready signal to back-pressure. `phy_status` only completes a request, and the roundtrip issues none. The worker did not prove that `ack_dly` has any effect.\n- **Not run:**\n  - `trace-compare` and the UVM tier are CI-only, so the SV trace staying unchanged is argued from the code, not checked by a diff.\n  - I did not run `make lint` myself; the worker reported \"RTL OK\".\n  - No `make metrics`, as instructed.\n  - No dutfix branches exist."
 }
