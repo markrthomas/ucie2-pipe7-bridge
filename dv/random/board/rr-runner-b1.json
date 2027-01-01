@@ -13,13 +13,25 @@
    "state": "running",
    "step": 2,
    "msg": "rr-build OK; make rr N=30 JOBS=4 SEED=1000 running"
+  },
+  {
+   "t": "2027-01-01T12:21:18+00:00",
+   "state": "running",
+   "step": 2,
+   "msg": "result jobs=30 fails=0 clusters=0"
   }
  ],
  "task": "RR N=30 JOBS=4 SEED=1000 regression run",
  "steps": 3,
  "step": 2,
- "updated": "2027-01-01T12:21:09+00:00",
+ "updated": "2027-01-01T12:21:18+00:00",
  "branch": "swarm/2027-01-01-1220-rr",
- "sha": "0e6e0b2",
- "blocker": ""
+ "sha": "a33e745",
+ "blocker": "",
+ "results": {
+  "jobs": 30,
+  "fails": 0,
+  "clusters": 0,
+  "note": "seed_base=1000 run dir dv/random/runs/20270101T122107Z"
+ }
 }
