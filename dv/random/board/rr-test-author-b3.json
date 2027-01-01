@@ -1,18 +1,24 @@
 {
  "worker": "rr-test-author-b3",
- "state": "running",
+ "state": "done",
  "history": [
   {
    "t": "2027-01-01T12:23:08+00:00",
    "state": "running",
    "step": 0,
    "msg": "started"
+  },
+  {
+   "t": "2027-01-01T12:25:38+00:00",
+   "state": "done",
+   "step": 5,
+   "msg": "B2/B3 knobs landed; 40/40 PASS seed 7000; replay 6/6"
   }
  ],
  "task": "B2 gaps + B3 PHY/stall knobs in rr.py",
  "steps": 5,
- "step": 0,
- "updated": "2027-01-01T12:23:08+00:00",
+ "step": 5,
+ "updated": "2027-01-01T12:25:38+00:00",
  "branch": "swarm/2027-01-01-rr-backlog",
- "sha": "f06b122"
+ "sha": "5d01a65"
 }
