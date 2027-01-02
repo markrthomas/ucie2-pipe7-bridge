@@ -1,0 +1,24 @@
+{
+ "worker": "rr-test-author-b1",
+ "state": "done",
+ "history": [
+  {
+   "t": "2027-01-02T12:17:48+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "started"
+  },
+  {
+   "t": "2027-01-02T12:20:45+00:00",
+   "state": "done",
+   "step": 5,
+   "msg": "B2/B3 landed on swarm/2027-01-02-rr-stim; see final report"
+  }
+ ],
+ "task": "B2 gaps + B3 backpressure knobs in rr.py",
+ "steps": 5,
+ "step": 5,
+ "updated": "2027-01-02T12:20:45+00:00",
+ "branch": "swarm/2027-01-02-rr-stim",
+ "sha": "5bc2865"
+}
