@@ -18,6 +18,7 @@ clock edge, where cocotb returns settled (post-edge) values -- the cocotb-side
 equivalent of the SV emitter's ``#0.1`` post-edge sampling.
 """
 import os
+import random
 
 import cocotb
 from cocotb.triggers import RisingEdge
@@ -36,6 +37,15 @@ BRINGUP_LCLK = 8     # fixed cycles to let the link reach ACTIVE (matches SV TB)
 # byte-identical per-cycle trace (build/bridge.trace) and the green gate are
 # unchanged when PKT_TRACK is unset. Mirrors the SV UVM `+PKT_TRACK` plusarg.
 PKT_TRACK = os.environ.get("PKT_TRACK", "").strip().lower() not in ("", "0", "false", "no")
+
+
+# ---- Random-regression stimulus knobs (dv/random, B2; all off by default) -----
+# RR_GAP = max idle lclk cycles (lp_valid=lp_irdy=0) the driver may insert before a flit; RR_BUB = max cycles a flit is
+# presented with lp_valid=1 but lp_irdy=0 (initiator not ready) before irdy rises. Both drawn per flit from a
+# RR_KNOB_SEED-seeded RNG. Unset/0 => the fixed back-to-back schedule the SV UVM TB mirrors (trace_compare stays exact).
+RR_GAP = int(os.environ.get("RR_GAP", "0") or 0)
+RR_BUB = int(os.environ.get("RR_BUB", "0") or 0)
+RR_KNOB_SEED = int(os.environ.get("RR_KNOB_SEED", "0") or 0)
 
 
 def _i(handle):
@@ -84,8 +94,23 @@ class FdiDriver(uvm_driver):
         for _ in range(BRINGUP_LCLK):
             await RisingEdge(dut.lclk)
 
+        rng = random.Random(RR_KNOB_SEED ^ 0x6A9) if (RR_GAP or RR_BUB) else None
         for i in range(n_flits):
             flit = await self.seq_item_port.get_next_item()   # driver-led: returns in-delta
+            if rng is not None:
+                gap = rng.randint(0, RR_GAP) if RR_GAP else 0
+                bub = rng.randint(0, RR_BUB) if RR_BUB else 0
+                if gap:                       # idle: nothing offered
+                    dut.lp_valid.value = 0
+                    dut.lp_irdy.value  = 0
+                    for _ in range(gap):
+                        await RisingEdge(dut.lclk)
+                if bub:                       # offered but initiator not ready: no transfer may occur
+                    dut.lp_data.value  = flit.data
+                    dut.lp_valid.value = 1
+                    dut.lp_irdy.value  = 0
+                    for _ in range(bub):
+                        await RisingEdge(dut.lclk)
             dut.lp_data.value  = flit.data
             dut.lp_valid.value = 1
             dut.lp_irdy.value  = 1
