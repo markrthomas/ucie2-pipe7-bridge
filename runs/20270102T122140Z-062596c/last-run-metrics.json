@@ -1,0 +1,40 @@
+{
+  "rc": 0,
+  "agents": [
+    {
+      "agent": "all",
+      "model": "claude-sonnet-5-5",
+      "tokens": 1911473,
+      "status": "PASS"
+    },
+    {
+      "agent": "all",
+      "model": "claude-haiku-5-5",
+      "tokens": 211128,
+      "status": "PASS"
+    }
+  ],
+  "models": {
+    "claude-sonnet-5-5": {
+      "input": 84,
+      "output": 29506,
+      "cache_read": 1792046,
+      "cache_creation": 89837,
+      "cost_usd": 0.7252256000000001
+    },
+    "claude-haiku-5-5": {
+      "input": 26,
+      "output": 3758,
+      "cache_read": 186612,
+      "cache_creation": 20732,
+      "cost_usd": 0.0063392200000000004
+    }
+  },
+  "total_cost_usd": 0.7315648200000002,
+  "duration_ms": 263113,
+  "num_turns": 8,
+  "start_sha": "2f66235c4c6dbe2180db96ec9ee82a17f3f3f79b",
+  "end_sha": "062596c25494b38a3b7b1bc5652fff9566965113",
+  "branch": "swarm/2027-01-02-1217-rr",
+  "result": "Three batches ran and none failed: 30 jobs, then 100, then 100. There were no DUT or TB failures to cluster, so I dispatched no triage or debugger workers. I did not check the Gen6 or byte-identical trace path with `trace-compare`. The integration branch is pushed to `origin/swarm/2027-01-02-1217-rr`.\n\n**Bootstrap:** not needed, because `RR_STATUS` was already `present`.\n\n**Batches:**\n| Batch | Seeds | Result | Run dir under `dv/random/runs/` |\n|---|---|---|---|\n| 1 | 1000, N=30 | 30 pass, 0 fail | `20270102T121725Z` |\n| 2 | 5000, N=100 | 100 pass, 0 fail | `20270102T122102Z` |\n| 3 | 9000, N=100 | 100 pass, 0 fail | `20270102T122114Z` |\n\n- **Replay:** `make rr-replay` reports `entries=10 gate_failures=0`. One non-gating entry, `b2-burst-split-open`, still prints FAIL by design.\n- **Verification:** I opened the batch 1 `results.jsonl` (30 PASS lines) and read the batch 2 and 3 `fail=0` lines myself. I ran the batch 2 and 3 seeds after merging the stimulus branch.\n\n**Stimulus work:** I merged `swarm/2027-01-02-rr-stim` into the integration branch (new `dv/random` knobs and PyUVM driver changes). It implements the first two backlog items:\n- **B2, gaps and bubbles:** seed-derived idle cycles and `lp_irdy` bubbles before a flit.\n- **B3, RX stalls and stall-ack delay:** the PHY loopback withholds `rx_valid`, and `lp_stallack` is answered late.\n- **New corpus entries:** four new passing anchors (`b2-gap-1`, `b2-bubble-1`, `b3-rxstall-ack-1`, `b3-rxstall-2`) plus the open entry above.\n- **B3 scope limit:** TX-side PHY back-pressure can't be driven with the current interfaces, because the PIPE TX path has no ready input. The README says so.\n\n**Open item:**\n- **Finding:** a flit gap of about 5 cycles or more splits a burst. The end-of-burst flush then zero-pads a partial word mid-stream. The golden model treats the run as one burst, and the loopback doesn't mirror `tx_elec_idle` to `rx_elec_idle`, so the padding is never dropped.\n- **Signature:** `round-trip mismatch: 33 recovered vs 40 driven; first diff at flit #3`.\n- **Repro:** `python3 dv/random/rr.py job --seed 2017 --len 40 --gap 3 --bub 2`.\n- **Current handling:** the sweep clamps `gap + bub` to at most 4 per flit, so the random batches don't hit it. The clamp boundary isn't exhaustively characterised. The owner needs to decide whether to make the model and scoreboard burst-aware, which would close this entry.\n\n**Not run:**\n- **Not done:** the RTL `dutfix` branch, because I found no DUT bug.\n- **Not done:** `make metrics`, which the task says to skip.\n- **Not checked:** the no-knob `bridge.trace` is not diffed against the parent branch. The test-author worker's `make lint` and `make pyuvm` passed.\n- **Not started:** backlog B4 to B6 (mixed OS/data flits and Gen6 builds, RX error injection and mgmt traffic, B2B configs).\n- **Not run:** the UVM `--binary` tier."
+}
