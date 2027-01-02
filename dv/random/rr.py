@@ -33,7 +33,27 @@ def cfg_for(seed):
     zero-padded word at the end of the burst (README B1, landed 2026-12-29). Before B1 this was 8 * randint(1, 5),
     so a seed now maps to a different length; corpus entries pin their own `config`."""
     rng = random.Random(seed ^ 0x5EED)
-    return {"len": rng.randint(1, 40)}
+    c = {"len": rng.randint(1, 40)}
+    # B2/B3 timing knobs from a separate RNG so `len` for a given seed never changes; each knob is off ~1/3 of seeds
+    kr = random.Random(seed ^ 0xB2B3)
+    for k, choices in (("gap", range(1, 5)), ("bub", range(1, 4)), ("rxs", (10, 25, 50)), ("ack", range(1, 7))):
+        v, on = kr.choice(list(choices)), kr.random() >= 0.33
+        if on:
+            c[k] = v
+    # A run of >= ~5 lclk with no flit transfer (per-flit idle gap + irdy bubble) lets the datapath's burst-end FSM
+    # (drain_cnt) split the stream: the B1 flush zero-pads mid-stream, which the single-burst framing model cannot
+    # express (README "B2 finding"). Keep the per-flit worst case gap+bub <= 4, inside the modelled envelope.
+    if c.get("gap", 0) + c.get("bub", 0) > 4:
+        c["bub"] = 4 - c["gap"]
+        if not c["bub"]:
+            del c["bub"]
+    return c
+
+
+def run_pclk(c):
+    """Cycles to trace/drain: base 160+40*len plus slack for every knob that stretches the schedule."""
+    n = c["len"]
+    return 160 + 40 * n + n * (c.get("gap", 0) + c.get("bub", 0)) + 4 * n * c.get("rxs", 0) // 10 + 8 * c.get("ack", 0)
 
 
 def cfg_str(c):
@@ -45,7 +65,8 @@ def parse_cfg(s):
 
 
 def repro_cmd(seed, c):
-    return f"python3 dv/random/rr.py job --seed {seed} --len {c['len']}"
+    extra = "".join(f" --{k} {c[k]}" for k in ("gap", "bub", "rxs", "ack") if c.get(k))
+    return f"python3 dv/random/rr.py job --seed {seed} --len {c['len']}{extra}"
 
 
 def build():
@@ -102,7 +123,9 @@ def run_job(seed, c, outdir):
     env.update({
         "MODULE": "test_roundtrip", "TOPLEVEL": "ucie2_pipe7_bridge", "TOPLEVEL_LANG": "verilog",
         "COCOTB_TEST_MODULES": "test_roundtrip", "COCOTB_TOPLEVEL": "ucie2_pipe7_bridge",
-        "VEC": vec, "RUN_PCLK": str(160 + 40 * c["len"]), "TRACE_DIR": outdir, "RANDOM_SEED": str(seed),
+        "VEC": vec, "RUN_PCLK": str(run_pclk(c)),
+        "RR_KNOB_SEED": str(seed), "RR_GAP": str(c.get("gap", 0)), "RR_BUB": str(c.get("bub", 0)),
+        "RR_RXSTALL_PCT": str(c.get("rxs", 0)), "RR_ACK_DLY": str(c.get("ack", 0)), "TRACE_DIR": outdir, "RANDOM_SEED": str(seed),
         "COCOTB_RANDOM_SEED": str(seed),
         "COCOTB_RESULTS_FILE": os.path.join(outdir, "results.xml"),
         "PYTHONPATH": os.pathsep.join([PYUVM, os.path.join(ROOT, "dv/common/models"),
@@ -213,6 +236,8 @@ def main():
     j = sp.add_parser("job")
     j.add_argument("--seed", type=lambda x: int(x, 0), required=True)
     j.add_argument("--len", type=int, required=True)
+    for k in ("gap", "bub", "rxs", "ack"):
+        j.add_argument(f"--{k}", type=int, default=0)
     a = ap.parse_args()
     if a.cmd == "build":
         return build()
@@ -222,7 +247,7 @@ def main():
         return triage(a.run)
     if a.cmd == "replay":
         return replay()
-    st, sig, log = run_job(a.seed, {"len": a.len}, os.path.join(BUILD, "job", str(a.seed)))
+    st, sig, log = run_job(a.seed, {"len": a.len, **{k: getattr(a, k) for k in ("gap", "bub", "rxs", "ack") if getattr(a, k)}}, os.path.join(BUILD, "job", str(a.seed)))
     print(st, sig, log)
     return 0 if st == "PASS" else 1
 

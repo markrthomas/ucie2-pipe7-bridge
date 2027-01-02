@@ -14,6 +14,8 @@ B4 loop (read registered/observed signals right after the pclk edge, where cocot
 returns settled post-edge values).
 """
 import os
+import random
+from collections import deque
 
 import cocotb
 from cocotb.clock import Clock
@@ -41,6 +43,15 @@ RUN_PCLK   = int(os.environ.get("RUN_PCLK", "200"))
 TRACE_OUT  = os.path.join(os.environ.get("TRACE_DIR") or "build", "bridge.trace")
 VEC_FILE   = os.environ.get("VEC") or os.path.join(
     os.path.dirname(__file__), "..", "common", "vectors", "fdi_flits_ramp8.vec")
+
+
+# Random-regression knobs (dv/random, B2/B3); all default 0 => the fixed schedule the SV TB mirrors.
+#   RR_RXSTALL_PCT: % of pclk cycles the PHY loopback withholds rx_valid (PHY-side rx stall; words queue in order)
+#   RR_ACK_DLY:     max extra lclk cycles before lp_stallack answers pl_stallreq (FDI stall-handshake timing)
+# (RR_GAP / RR_BUB live in agents/fdi_agent.py.)  RR_KNOB_SEED seeds the RNGs.
+RR_RXSTALL_PCT = int(os.environ.get("RR_RXSTALL_PCT", "0") or 0)
+RR_ACK_DLY     = int(os.environ.get("RR_ACK_DLY", "0") or 0)
+RR_KNOB_SEED   = int(os.environ.get("RR_KNOB_SEED", "0") or 0)
 
 
 @pyuvm.test()
@@ -109,6 +120,17 @@ class RoundtripTest(uvm_test):
 
     async def _loopback(self, dut):
         """PHY loopback: rx follows tx by one pclk."""
+        if RR_RXSTALL_PCT:
+            # PHY rx stall: words are delivered in order, but rx_valid is withheld on random cycles
+            rng, q = random.Random(RR_KNOB_SEED ^ 0x57A11), deque()
+            while True:
+                await RisingEdge(dut.pclk)
+                if _i(dut.tx_data_valid):
+                    q.append(_i(dut.tx_data))
+                if q and rng.randrange(100) >= RR_RXSTALL_PCT:
+                    dut.rx_data.value, dut.rx_valid.value = q.popleft(), 1
+                else:
+                    dut.rx_valid.value = 0
         while True:
             await RisingEdge(dut.pclk)
             dut.rx_data.value  = _i(dut.tx_data)
@@ -116,6 +138,20 @@ class RoundtripTest(uvm_test):
 
     async def _stall_ack(self, dut):
         """Auto-complete the FDI stall handshake."""
+        if RR_ACK_DLY:
+            rng, wait = random.Random(RR_KNOB_SEED ^ 0xACC), None
+            while True:
+                await RisingEdge(dut.lclk)
+                if not _i(dut.pl_stallreq):
+                    wait = None
+                    dut.lp_stallack.value = 0
+                    continue
+                if wait is None:
+                    wait = rng.randint(0, RR_ACK_DLY)
+                if wait == 0:
+                    dut.lp_stallack.value = 1
+                else:
+                    wait -= 1
         while True:
             await RisingEdge(dut.lclk)
             dut.lp_stallack.value = _i(dut.pl_stallreq)
